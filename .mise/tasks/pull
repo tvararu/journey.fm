@@ -5,7 +5,14 @@ set -euo pipefail
 
 data="$MISE_PROJECT_ROOT/data"
 mkdir -p "$data"
-rsync -au "$JOURNEY_HOST:$JOURNEY_META/" "$data/"
+rsync -au --exclude=/archive --exclude=/tools --exclude=/write-backup --exclude='/import*' \
+  "$JOURNEY_HOST:$JOURNEY_META/" "$data/"
+previous=$(readlink "$data/inventory" || true)
 latest=$(cd "$data" && ls -d inventory-*/ | sort | tail -1)
-ln -sfn "${latest%/}" "$data/inventory"
-echo "data/inventory -> ${latest%/}"
+latest="${latest%/}"
+# Cover candidates name blobs through data/inventory, so older ones come along.
+if [ -n "$previous" ] && [ "$previous" != "$latest" ] && [ -d "$data/$previous/blobs" ]; then
+  rsync -a --ignore-existing "$data/$previous/blobs/" "$data/$latest/blobs/"
+fi
+ln -sfn "$latest" "$data/inventory"
+echo "data/inventory -> $latest"
