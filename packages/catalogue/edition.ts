@@ -75,7 +75,8 @@ export function evidence(rel: Release, fs: InvFile[], torrent: Torrent | null): 
   const ev: string[] = [];
   const lengths = matchLengths(rel, fs);
   if (GAPS.some((g) => lengths.endsWith(g))) ev.push("track lengths");
-  if (torrent && cat.has(norm(torrent.remasterCatalogueNumber))) ev.push("RED catalogue number");
+  const listed = torrent?.remasterCatalogueNumber ?? "";
+  if ([listed, ...listed.split(/[/;,]/)].some((n) => cat.has(norm(n)) || (rel.barcode && norm(n) === rel.barcode))) ev.push("RED catalogue number");
   if (cat.has(norm(t0["CATALOGNUMBER"]))) ev.push("file catalogue number");
   if (rel.barcode && rel.barcode === t0["BARCODE"]) ev.push("file barcode");
   if (torrent && (rel.date || "").slice(0, 4) === py(torrent.remasterYear)) ev.push("RED year");
