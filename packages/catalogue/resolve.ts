@@ -400,8 +400,9 @@ function resolve(slug: string, choice: J) {
     asin: field({ MusicBrainz: rel.asin ?? null, files: tag(f0, "ASIN") }, ["MusicBrainz", "files"]),
     total_discs: field({ MusicBrainz: String(rel.media.length), files: tag(f0, "TOTALDISCS", "DISCTOTAL") }, ["MusicBrainz", "files"]),
   };
-  for (const o of overrides(path).values()) {
-    const f = album[o.field];
+  const byHand = [...overrides(path).values()];
+  for (const o of byHand) {
+    const f = o.track ? null : album[o.field];
     if (f) album[o.field] = { value: o.value, source: o.by, candidates: { ...f.candidates, [o.by]: o.value } };
   }
   album.ratings = ratings(slug, choice, rym, rg, dr);
@@ -483,6 +484,11 @@ function resolve(slug: string, choice: J) {
         acoustid_agrees: f.relpath in acoustid ? (rec.id && acHeard.length ? acHeard.includes(rec.id) : null) : undefined, musicbrainz_artist: t ? t["artist-credit"].map((a: J) => a.artist.id) : [] },
     };
   });
+  for (const o of byHand) {
+    const fields = tracks.find((t) => t.file === o.track)?.fields as Record<string, J> | undefined;
+    const f = fields?.[o.field];
+    if (fields && f) fields[o.field] = { value: o.value, source: o.by, candidates: { ...f.candidates, [o.by]: o.value } };
+  }
   const ordered = tracks.sort((a, b) => a.order - b.order).map(({ order: _, ...t }) => t);
   return { slug, path, state: "processed", resolved: timestamp(), edition_choice: choice, album, tracks: ordered };
 }

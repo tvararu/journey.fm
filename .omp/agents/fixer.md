@@ -62,6 +62,8 @@ they load the secrets. Agreed rules: `docs/catalogue.md`.
      approval. A field whose source is `deity` was set by hand; never
      change it. When every source gets a field wrong, set it with
      `set <slug> <field> <value>... --why "<why>"`, which re-resolves.
+     For one track add `--track <number>` (or `<disc>/<number>`): a title
+     MusicBrainz misspells and every other source has right, say.
    - **Cover.** deity prefers the files' own artwork, or a clean digital
      (iTunes/Deezer) copy, over CAA scans when they show the same art:
      scans often have colour casts or faded edges. Look at the master (`data/catalogue/covers/<slug>/
@@ -71,8 +73,9 @@ they load the secrets. Agreed rules: `docs/catalogue.md`.
      `data/raw/<slug>/covers/candidates.json`, with previews in
      `data/previews/`. To switch, use
      `covers choose <slug> "<id>" "<why>" --wait`; a cover
-     under 2000 px is upscaled to the master before it returns. Then
-     `resolve <slug>`.
+     under 2000 px is upscaled to the master before it returns. When the
+     upscale damages soft, grainy or halftone art, choose the original
+     again with `--keep` instead of `--wait`. Then `resolve <slug>`.
    - **Lyrics.** Spot-check two tracks: is the text for that song?
      Plain lyrics on an instrumental track, or text that's obviously
      another song, is wrong. Many obscure albums have none, which is
