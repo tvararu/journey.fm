@@ -186,15 +186,13 @@ export async function edition(slug: string, path: string, groups: string[] = [])
   for (const rgid of rgids) {
     if (cands.some(([how]) => how !== "file tag") && !(torrent && torrent.media === "WEB")) break;
     const year = torrent?.remasterYear || 0;
-    for (const r of await fetchGroup(rgid)) {
-      const digital = (r.media ?? []).some((m) => m.format === "Digital Media");
+    const all = await fetchGroup(rgid);
+    const web = all.filter((r) => {
       const near = Math.abs(Number((r.date || "0").slice(0, 4) || 0) - year) <= 1;
-      if (torrent?.media === "WEB") {
-        if (digital && near) cands.push(["web, same year", r.id]);
-      } else {
-        cands.push(["release group", r.id]);
-      }
-    }
+      return near && (r.media ?? []).some((m) => m.format === "Digital Media");
+    });
+    if (torrent?.media === "WEB" && web.length) cands.push(...web.map((r): [string, string] => ["web, same year", r.id]));
+    else cands.push(...all.map((r): [string, string] => ["release group", r.id]));
   }
   const candidates: (Record<string, unknown> & { evidence: string[] })[] = [];
   report["candidates"] = candidates;
