@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 
 import { album as lookupAcoustid, prints } from "./acoustid";
-import { edition as runEdition } from "./edition";
+import { edition as runEdition, groupsHeard } from "./edition";
 import { enrich } from "./enrich";
 import { albumOf, rymGrabbed, yearOf, type Album as Base } from "./lib/albums";
 import { slot } from "./lib/fetch";
@@ -71,8 +71,17 @@ function acoustidHits(slug: string, rid: string): [number, number] {
 async function edition(a: Album): Promise<boolean> {
   const [, looked] = await Promise.all([runEdition(a.slug, a.path), lookupAcoustid(a.slug, a.path)]);
   if (looked.missing.length) say(a, `AcoustID: no fingerprint for ${looked.missing.length} files`);
-  const report = load(a.slug, "edition-report") as { candidates: Candidate[]; red?: { year?: number } } | null;
-  const cands = report?.candidates ?? [];
+  const found = () => (load(a.slug, "edition-report") as { candidates: Candidate[] } | null)?.candidates ?? [];
+  if (!found().length) {
+    const ac = (load(a.slug, "acoustid") ?? {}) as Record<string, { score: number; recordings: string[] }[] | null>;
+    const heard = Object.values(ac).map((ms) => (ms ?? []).filter((m) => m.score >= 0.8).flatMap((m) => m.recordings)).filter((r) => r.length);
+    const groups = await groupsHeard(heard);
+    if (groups.length) {
+      say(a, `edition: search found nothing; AcoustID points at ${groups.length} release groups`);
+      await runEdition(a.slug, a.path, groups);
+    }
+  }
+  const cands = found();
   if (!cands.length) {
     say(a, "edition: no candidates; needs a release picked by hand");
     return false;
@@ -207,6 +216,7 @@ class Gate {
   }
 }
 
+const editionGate = new Gate(6);
 const coverGate = new Gate(6);
 const lyricsGate = new Gate(8);
 
@@ -223,7 +233,7 @@ async function album(a: Album): Promise<boolean> {
   const marker = (extra: Record<string, unknown>) =>
     Bun.write(`${RAW}/${a.slug}/prepared.json`, JSON.stringify({ at: new Date().toISOString(), log: a.log, path: a.path, slug: a.slug, times, ...extra }, null, 1));
   try {
-    if (!(await step("edition", () => edition(a)))) {
+    if (!(await editionGate.run(() => step("edition", () => edition(a))))) {
       await marker({ failed: "no edition picked" });
       console.log(`PREPARED ${a.slug} (failed)`);
       return false;
