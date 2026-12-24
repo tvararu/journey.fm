@@ -58,7 +58,7 @@ const STUB = /^(?:(?:artist|album|title|from record|record|source)\s*:.*|-\s.*\s
 const bareText = (s: string) => s.replace(LRC_HEAD, "").replace(/\[[\d:.]+\]\s*/g, "").trim();
 function lyric(s: string | null | undefined): string | null {
   if (!s) return s ?? null;
-  s = s.replace(/[\ufffc\ufffd]/g, "");
+  s = s.replace(/[\ufffc\ufffd]/g, "").replace(/\n+SONGWRITERS\s*\n[^[]*$/, "").replace(/\n+ID: ?[a-z]{8}\s*$/, "");
   const bare = s.replace(LRC_HEAD, "");
   const t = bare === s ? s : bare.replace(/^\s+/, "");
   const text = bareText(s);
@@ -453,7 +453,9 @@ function resolve(slug: string, choice: J) {
     const [disc, t, count] = pairs[i] === undefined ? [null, null, null] : mtracks[pairs[i]]!;
     const rec = t?.recording ?? {};
     const fix = lyricsFix[f.relpath];
-    const ly = fix ? { id: null, instrumental: fix.set === "instrumental" } : lrclib[f.relpath]?.result;
+    const wordless = !fix && /[([][^)\]]*\binstrumental\b[^)\]]*[)\]]/i.test(known(t?.title, f) ?? tag(f, "TITLE") ?? "");
+    const ly = fix ? { id: null, instrumental: fix.set === "instrumental" }
+      : wordless ? { id: lrclib[f.relpath]?.result?.id ?? null, instrumental: true } : lrclib[f.relpath]?.result;
     const ac = (acoustid[f.relpath] ?? []).filter((m: J) => m.score >= 0.8);
     const acHeard = ac.flatMap((m: J) => m.recordings as string[]);
     const acTop = ac.find((m: J) => !rec.id || m.recordings.includes(rec.id)) ?? ac[0];
@@ -470,7 +472,7 @@ function resolve(slug: string, choice: J) {
         total_tracks: field({ MusicBrainz: count ? String(count) : null, files: tag(f, "TOTALTRACKS", "TRACKTOTAL") }, ["MusicBrainz", "files"]),
         isrc: field({ MusicBrainz: rec.isrcs?.length ? rec.isrcs : null, files: tag(f, "ISRC") }, ["MusicBrainz", "files"]),
         lyrics: field({
-          "LRCLIB synced": lyric(ly?.syncedLyrics), "LRCLIB plain": lyric(ly?.plainLyrics), files: ownLyrics(f),
+          "LRCLIB synced": lyric(ly?.syncedLyrics), "LRCLIB plain": lyric(ly?.plainLyrics), files: fix || wordless ? null : ownLyrics(f),
         }, ["LRCLIB synced", "files", "LRCLIB plain"]),
         instrumental: field({ LRCLIB: ly?.instrumental || placeholder(ly?.syncedLyrics) || placeholder(ly?.plainLyrics) || null }, ["LRCLIB"]),
         acoustid: field({ AcoustID: acTop?.id ?? null, files: tag(f, "ACOUSTID_ID") }, ["AcoustID", "files"]),
