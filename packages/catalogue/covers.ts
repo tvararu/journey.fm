@@ -48,19 +48,35 @@ function dims(path: string): [number, number] {
   return [m[0]!, m[1]!];
 }
 
+async function body(url: string): Promise<Uint8Array | Response> {
+  const quiet = new AbortController();
+  let timer = setTimeout(() => quiet.abort(new Error("no data for 45 s")), 45_000);
+  try {
+    const res = await fetch(url, { headers: { "User-Agent": UA }, signal: AbortSignal.any([quiet.signal, AbortSignal.timeout(300_000)]) });
+    if (!res.ok || !res.body) return res;
+    const parts: Uint8Array[] = [];
+    for await (const part of res.body) {
+      parts.push(part);
+      clearTimeout(timer);
+      timer = setTimeout(() => quiet.abort(new Error("no data for 45 s")), 45_000);
+    }
+    return Buffer.concat(parts);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 async function get(url: string, dest: string): Promise<string> {
   if (!existsSync(dest)) {
     for (let attempt = 0; ; attempt++) {
       await Bun.sleep(500 + 3000 * attempt);
-      const r = await fetch(url, { headers: { "User-Agent": UA }, signal: AbortSignal.timeout(300_000) })
-        .then(async (res) => (res.ok ? new Uint8Array(await res.arrayBuffer()) : res))
-        .catch((e: Error) => e);
+      const r = await body(url).catch((e: Error) => e);
       if (r instanceof Uint8Array) {
         writeFileSync(dest, r);
         break;
       }
       const why = r instanceof Response ? `HTTP ${r.status} ${r.statusText}` : r.message;
-      if (attempt >= 6 || (r instanceof Response && r.status < 500 && r.status !== 429)) throw new Error(`${why} for ${url}`);
+      if (attempt >= (/no data for/.test(why) ? 2 : 6) || (r instanceof Response && r.status < 500 && r.status !== 429)) throw new Error(`${why} for ${url}`);
     }
   }
   return dest;
@@ -133,8 +149,8 @@ async function candidates(slug: string, choice: Choice): Promise<Candidate[]> {
     try {
       return await get(url, dest);
     } catch (e) {
-      if (!/HTTP (5\d\d|404)/.test((e as Error).message)) throw e;
-      console.error(`skipped a Cover Art Archive image it lists but will not serve: ${(e as Error).message}`);
+      if (!/HTTP (5\d\d|404)|no data for/.test((e as Error).message)) throw e;
+      console.error(`skipped a Cover Art Archive image it lists but will not serve; run covers again later: ${(e as Error).message}`);
       return null;
     }
   };
