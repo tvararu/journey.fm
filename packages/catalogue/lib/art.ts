@@ -82,6 +82,8 @@ export async function pickCover(cands: Cover[]): Promise<{ cover: Cover; edition
     }
     return null;
   };
+  const digital = (c: Cover) => c.source === "iTunes" || c.source === "Deezer";
+  const reach = (c: Cover) => Math.min(long(c), 3000) * (digital(c) ? 1.25 : 1);
   let cover = edition;
   let why = `auto-picked: ${cover.source} front, ${cover.width}x${cover.height}`;
   if (!edition.source.startsWith("files")) {
@@ -94,7 +96,7 @@ export async function pickCover(cands: Cover[]): Promise<{ cover: Cover; edition
   }
   if (long(cover) < 2000) {
     const from = cover;
-    const big = fronts.filter((x) => long(x) > long(from) && !marred(x) && (from === edition || x.source === "iTunes" || x.source === "Deezer")).sort(bySize);
+    const big = fronts.filter((x) => long(x) > long(from) && !marred(x) && (from === edition || digital(x))).sort((x, y) => reach(y) - reach(x) || bySize(x, y));
     const hit = await firstLike(from, big);
     if (hit) {
       cover = hit.x;
