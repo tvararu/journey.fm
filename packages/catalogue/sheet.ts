@@ -4,7 +4,8 @@ import { CATALOGUE, META, RAW } from "./lib/paths";
 
 type Cand = { id: string; source: string; path: string; types: string[]; width: number; height: number };
 
-const TILE = 360;
+const TILE = 420;
+const LABEL = 28;
 const FONT = process.env["SHEET_FONT"] ?? (existsSync("/System/Library/Fonts/Supplemental/Arial.ttf") ? "/System/Library/Fonts/Supplemental/Arial.ttf"
   : Bun.spawnSync(["fc-match", "-f", "%{file}", "sans-serif"]).stdout.toString().trim() || undefined);
 const slug = Bun.argv[2];
@@ -60,10 +61,10 @@ const cols = Math.min(4, tiles.length);
 const rows = Math.ceil(tiles.length / cols);
 const esc = (s: string) => s.replace(/[\\:']/g, (c) => `\\${c}`);
 const parts = tiles.map((t, k) => {
-  const text = FONT ? `,drawbox=y=ih-28:w=iw:h=28:color=black@0.7:t=fill,drawtext=fontfile=${esc(FONT)}:text='${esc(t.label)}':x=6:y=h-21:fontsize=14:fontcolor=white` : "";
-  return `[${k}:v]scale=${TILE}:${TILE}:force_original_aspect_ratio=decrease,pad=${TILE}:${TILE}:(ow-iw)/2:(oh-ih)/2:color=gray${text}[t${k}]`;
+  const text = FONT ? `,drawtext=fontfile=${esc(FONT)}:text='${esc(t.label)}':x=6:y=h-21:fontsize=14:fontcolor=white` : "";
+  return `[${k}:v]scale=${TILE}:${TILE}:force_original_aspect_ratio=decrease,pad=${TILE}:${TILE}:(ow-iw)/2:(oh-ih)/2:color=gray,pad=${TILE}:${TILE + LABEL}:0:0:color=black${text}[t${k}]`;
 });
-const layout = tiles.map((_, k) => `${(k % cols) * TILE}_${Math.floor(k / cols) * TILE}`).join("|");
+const layout = tiles.map((_, k) => `${(k % cols) * TILE}_${Math.floor(k / cols) * (TILE + LABEL)}`).join("|");
 const filter = `${parts.join(";")};${tiles.map((_, k) => `[t${k}]`).join("")}xstack=inputs=${tiles.length}:layout=${layout}:fill=black[out]`;
 const out = `${RAW}/${slug}/covers/sheet.jpg`;
 const inputs = tiles.flatMap((t) => ["-i", t.path]);
