@@ -7,6 +7,7 @@ const MARRED = ["Medium", "Sticker", "Obi", "Spine", "Back", "Tray"];
 const SIDE = 128;
 const N = 32;
 export const SAME_ART = 0.85;
+const SAME_TURNED = 0.92;
 
 const CROPS: [number, number, number][] = [0.96, 0.92, 0.88, 0.84].flatMap((s) =>
   [0, 0.5, 1].flatMap((x) => [0, 0.5, 1].map((y): [number, number, number] => [x * (1 - s), y * (1 - s), s])));
@@ -77,7 +78,7 @@ export async function pickCover(cands: Cover[]): Promise<{ cover: Cover; edition
   const firstLike = async (c: Cover, others: Cover[]) => {
     for (const x of others) {
       const { score, turns } = likeness(await seen(c), await seen(x));
-      if (score >= SAME_ART) return { x, how: `likeness ${score.toFixed(2)}${turns ? `, turned ${turns * 90} degrees` : ""}` };
+      if (score >= (turns ? SAME_TURNED : SAME_ART)) return { x, how: `likeness ${score.toFixed(2)}${turns ? `, turned ${turns * 90} degrees` : ""}` };
     }
     return null;
   };
