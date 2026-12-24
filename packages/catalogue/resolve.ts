@@ -58,6 +58,7 @@ const STUB = /^(?:(?:artist|album|title|from record|record|source)\s*:.*|-\s.*\s
 const bareText = (s: string) => s.replace(LRC_HEAD, "").replace(/\[[\d:.]+\]\s*/g, "").trim();
 function lyric(s: string | null | undefined): string | null {
   if (!s) return s ?? null;
+  s = s.replace(/[\ufffc\ufffd]/g, "");
   const bare = s.replace(LRC_HEAD, "");
   const t = bare === s ? s : bare.replace(/^\s+/, "");
   const text = bareText(s);
@@ -440,6 +441,14 @@ function resolve(slug: string, choice: J) {
   const mtracks: [unknown, J, number][] = rel.media.flatMap((m: J) => (m.tracks ?? []).map((t: J) => [m.position, t, m["track-count"]]));
   const acoustid: Record<string, J[] | null> = load(slug, "acoustid") ?? {};
   const pairs = pairTracks(fs, mtracks, acoustid);
+  const notes = new Set<string>();
+  const texts = fs.map((f) => bareText(tag(f, "LYRICS", "UNSYNCEDLYRICS") ?? "")).filter(Boolean);
+  for (const x of texts) if (texts.filter((y) => y === x).length > 1) notes.add(x);
+  const ownLyrics = (f: Inv) => {
+    const text = tag(f, "LYRICS", "UNSYNCEDLYRICS");
+    return text && !notes.has(bareText(text)) ? lyric(text) : null;
+  };
+  const known = (title: string | null | undefined, f: Inv) => (title && /^\[unknown\]$/i.test(title) && tag(f, "TITLE") ? null : title ?? null);
   const tracks = fs.map((f, i) => {
     const [disc, t, count] = pairs[i] === undefined ? [null, null, null] : mtracks[pairs[i]]!;
     const rec = t?.recording ?? {};
@@ -453,7 +462,7 @@ function resolve(slug: string, choice: J) {
       fields: {
         disc: field({ MusicBrainz: and(disc, () => String(disc)), files: tag(f, "DISCNUMBER") }, ["MusicBrainz", "files"]),
         track: field({ MusicBrainz: t?.number ?? null, files: tag(f, "TRACKNUMBER") }, ["MusicBrainz", "files"]),
-        title: field({ MusicBrainz: t?.title ?? null, files: tag(f, "TITLE") }, ["MusicBrainz", "files"]),
+        title: field({ MusicBrainz: known(t?.title, f), files: tag(f, "TITLE") }, ["MusicBrainz", "files"]),
         artist: field({ MusicBrainz: t ? credit(t["artist-credit"]) : null, files: tag(f, "ARTIST") }, ["MusicBrainz", "files"]),
         length: field({ MusicBrainz: t?.length ? round1(t.length / 1000) : null, files: round1(f.duration) }, ["files", "MusicBrainz"]),
         artist_sort: field({ MusicBrainz: t ? sortCredit(t["artist-credit"]) : null, files: tag(f, "ARTISTSORT", "SORT_ARTIST") }, ["MusicBrainz", "files"]),
@@ -461,7 +470,7 @@ function resolve(slug: string, choice: J) {
         total_tracks: field({ MusicBrainz: count ? String(count) : null, files: tag(f, "TOTALTRACKS", "TRACKTOTAL") }, ["MusicBrainz", "files"]),
         isrc: field({ MusicBrainz: rec.isrcs?.length ? rec.isrcs : null, files: tag(f, "ISRC") }, ["MusicBrainz", "files"]),
         lyrics: field({
-          "LRCLIB synced": lyric(ly?.syncedLyrics), "LRCLIB plain": lyric(ly?.plainLyrics), files: tag(f, "LYRICS", "UNSYNCEDLYRICS"),
+          "LRCLIB synced": lyric(ly?.syncedLyrics), "LRCLIB plain": lyric(ly?.plainLyrics), files: ownLyrics(f),
         }, ["LRCLIB synced", "files", "LRCLIB plain"]),
         instrumental: field({ LRCLIB: ly?.instrumental || placeholder(ly?.syncedLyrics) || placeholder(ly?.plainLyrics) || null }, ["LRCLIB"]),
         acoustid: field({ AcoustID: acTop?.id ?? null, files: tag(f, "ACOUSTID_ID") }, ["AcoustID", "files"]),
