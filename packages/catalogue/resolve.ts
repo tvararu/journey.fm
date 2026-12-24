@@ -380,7 +380,7 @@ function resolve(slug: string, choice: J) {
       files: tag(f0, "BARCODE"),
     }, ["MusicBrainz", "Discogs", "files"]),
     country: field({ MusicBrainz: rel.country, files: tag(f0, "RELEASECOUNTRY", "MUSICBRAINZ ALBUM RELEASE COUNTRY") }, ["MusicBrainz", "files"]),
-    media: field({ MusicBrainz: rel.media.map((m: J) => m.format || "?").join(", "), RED: rt.media, files: tag(f0, "MEDIA") },
+    media: field({ MusicBrainz: rel.media.every((m: J) => m.format) ? rel.media.map((m: J) => m.format).join(", ") : null, RED: rt.media, files: tag(f0, "MEDIA") },
       ["MusicBrainz", "RED", "files"]),
     genre: field({
       RYM: and(rym, () => rym.primary),
@@ -453,7 +453,7 @@ function resolve(slug: string, choice: J) {
     const [disc, t, count] = pairs[i] === undefined ? [null, null, null] : mtracks[pairs[i]]!;
     const rec = t?.recording ?? {};
     const fix = lyricsFix[f.relpath];
-    const wordless = !fix && /[([][^)\]]*\binstrumental\b[^)\]]*[)\]]/i.test(known(t?.title, f) ?? tag(f, "TITLE") ?? "");
+    const wordless = !fix && /[([][^)\]]*\binstrumental\b[^)\]]*[)\]]/i.test(`${known(t?.title, f) ?? ""} ${tag(f, "TITLE") ?? ""} ${f.relpath.split("/").at(-1)}`);
     const ly = fix?.result ? fix.result : fix ? { id: null, instrumental: fix.set === "instrumental" }
       : wordless ? { id: lrclib[f.relpath]?.result?.id ?? null, instrumental: true } : lrclib[f.relpath]?.result;
     const ac = (acoustid[f.relpath] ?? []).filter((m: J) => m.score >= 0.8);
