@@ -58,7 +58,7 @@ for (const t of rec.tracks) {
   const mb = f.length.candidates.MusicBrainz;
   const gap = typeof mb === "number" ? Math.abs(mb - f.length.value) : null;
   const ly = f.lyrics;
-  const kind = f.instrumental?.value ? "instrumental" : ly?.source === "LRCLIB synced" ? "synced" : ly?.source === "LRCLIB plain" ? "plain" : ly?.value ? "files" : "none";
+  const kind = f.instrumental?.value ? "instrumental" : ly?.source === "LRCLIB synced" ? "synced" : ly?.source === "LRCLIB plain" ? "plain" : ly?.value ? ly.source ?? "files" : "none";
   const first = typeof ly?.value === "string" ? ly.value.replace(/\[\d+:\d+\.\d+\]\s*/g, "").split("\n").find((x: string) => x.trim())?.slice(0, 50) : "";
   const ac = t.ids.acoustid_agrees === true ? "ac ok" : t.ids.acoustid_agrees === false ? "AC DIFFERS" : "ac ?";
   const credits = ["composer", "lyricist", "performer", "producer", "engineer", "mixer"].filter((k) => f[k]?.value?.length).length;
