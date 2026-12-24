@@ -97,7 +97,22 @@ async function groupReleases(slug: string, rgid: string): Promise<Release[]> {
   return all;
 }
 
-export async function edition(slug: string, path: string): Promise<Record<string, unknown>> {
+export async function groupsHeard(recordings: string[][]): Promise<string[]> {
+  type Recording = { releases?: { "release-group"?: { id: string } }[] };
+  const votes = new Map<string, number>();
+  for (const heard of recordings.slice(0, 4)) {
+    const groups = new Set<string>();
+    for (const id of heard.slice(0, 2)) {
+      const r = await mb<Recording>(`recording/${id}`, { inc: "releases+release-groups" });
+      for (const x of r?.releases ?? []) if (x["release-group"]) groups.add(x["release-group"].id);
+    }
+    for (const g of groups) votes.set(g, (votes.get(g) ?? 0) + 1);
+  }
+  const most = Math.max(0, ...votes.values());
+  return [...votes].filter(([, n]) => n === most && n * 2 > Math.min(4, recordings.length)).map(([g]) => g).slice(0, 5);
+}
+
+export async function edition(slug: string, path: string, groups: string[] = []): Promise<Record<string, unknown>> {
   const fs = files(path);
   const f0 = fs[0];
   if (!f0) throw new Error(`no files for ${path}`);
@@ -146,7 +161,7 @@ export async function edition(slug: string, path: string): Promise<Record<string
   const cands: [string, string][] = discid.map(([rid]) => ["discid", rid]);
   const tagged = t0["MUSICBRAINZ_ALBUMID"] || t0["MUSICBRAINZ ALBUM ID"];
   if (tagged) cands.push(["file tag", tagged]);
-  let rgids = [t0["MUSICBRAINZ_RELEASEGROUPID"] || t0["MUSICBRAINZ RELEASE GROUP ID"]].filter((x): x is string => !!x);
+  let rgids = [t0["MUSICBRAINZ_RELEASEGROUPID"] || t0["MUSICBRAINZ RELEASE GROUP ID"], ...groups].filter((x): x is string => !!x);
   if (!rgids.length && !cands.length) {
     const quote = (x: string) => `"${x.replace(/["\\]/g, " ")}"`;
     const plain = (x: string) => x.replaceAll("_", " ").replace(/\s*[[({][^\])}]*[\])}]/g, "").replace(/\s+/g, " ").trim();
