@@ -46,7 +46,8 @@ const parts = tiles.map((t, k) => {
   return `[${k}:v]scale=${TILE}:${TILE}:force_original_aspect_ratio=decrease,pad=${TILE}:${TILE}:(ow-iw)/2:(oh-ih)/2:color=gray,pad=${TILE}:${TILE + LABEL}:0:0:color=black${text}[t${k}]`;
 });
 const layout = tiles.map((_, k) => `${(k % cols) * TILE}_${Math.floor(k / cols) * (TILE + LABEL)}`).join("|");
-const filter = `${parts.join(";")};${tiles.map((_, k) => `[t${k}]`).join("")}xstack=inputs=${tiles.length}:layout=${layout}:fill=black[out]`;
+const join = tiles.length > 1 ? `xstack=inputs=${tiles.length}:layout=${layout}:fill=black` : "null";
+const filter = `${parts.join(";")};${tiles.map((_, k) => `[t${k}]`).join("")}${join}[out]`;
 const out = `${RAW}/${slug}/covers/sheet.jpg`;
 const inputs = tiles.flatMap((t) => ["-i", t.path]);
 const p = Bun.spawnSync(["ffmpeg", "-nostdin", "-v", "error", "-y", ...inputs, "-filter_complex", filter, "-map", "[out]", "-frames:v", "1", "-q:v", "4", out], { stderr: "pipe" });

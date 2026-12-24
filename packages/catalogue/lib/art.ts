@@ -4,6 +4,7 @@ export type Cover = { id: string; source: string; path: string; types: string[];
 
 const TIERS = ["Cover Art Archive (release)", "Cover Art Archive (same catalogue number)", "Cover Art Archive (release group)", "iTunes", "Deezer", "files (embedded)", "files (folder)"];
 const MARRED = ["Medium", "Sticker", "Obi", "Spine", "Back", "Tray"];
+const OTHER_DISC = /\b(live|bonus|dvd|blu-?ray)\b/i;
 const SIDE = 128;
 const N = 32;
 export const SAME_ART = 0.85;
@@ -68,7 +69,7 @@ export async function pickCover(cands: Cover[]): Promise<{ cover: Cover; edition
   const square = usable.filter((c) => ratio(c) <= 1.05);
   const fronts = square.length ? square : usable;
   const typed = (c: Cover) => Number(!c.types.includes("Front"));
-  const marred = (c: Cover) => Number(c.types.some((t) => MARRED.includes(t)));
+  const marred = (c: Cover) => Number(c.types.some((t) => MARRED.includes(t)) || (c.source.startsWith("Cover Art Archive") && OTHER_DISC.test(c.note ?? "")));
   const bySize = (x: Cover, y: Cover) => y.width * y.height - x.width * x.height;
   fronts.sort((x, y) => marred(x) - marred(y) || TIERS.indexOf(x.source) - TIERS.indexOf(y.source) || typed(x) - typed(y) || bySize(x, y));
   const edition = fronts[0];
