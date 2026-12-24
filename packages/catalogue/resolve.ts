@@ -1,6 +1,7 @@
 import { Database } from "bun:sqlite";
 import { existsSync, readdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 
+import { wordlessAlbum } from "./lib/instrumental";
 import { discOf } from "./lib/inventory";
 import { overrides } from "./lib/overrides";
 import { META, RECORDS } from "./lib/paths";
@@ -52,7 +53,7 @@ function rymDate(s: string | null | undefined): string | null {
   return [y, ...(mo ? [String(MONTHS[mo]).padStart(2, "0")] : []), ...(d ? [String(Number(d)).padStart(2, "0")] : [])].join("-");
 }
 
-const LRC_HEAD = /^\[(?:ar|al|ti|au|by|re|ve|length|offset|#):[^\]]*\]\s*$\n?/gim;
+const LRC_HEAD = /^\[(?:ar|al|ti|au|by|re|ve|la|tool|length|offset|#):[^\]]*\]\s*$\n?/gim;
 const PLACEHOLDER = /^(?:this (?:track|song) is (?:an )?)?instrumental[.!]?$/i;
 const STUB = /^(?:(?:artist|album|title|from record|record|source)\s*:.*|-\s.*\s-)$/i;
 const bareText = (s: string) => s.replace(LRC_HEAD, "").replace(/\[[\d:.]+\]\s*/g, "").trim();
@@ -459,6 +460,7 @@ function resolve(slug: string, choice: J) {
   const notes = new Set<string>();
   const texts = fs.map((f) => bareText(tag(f, "LYRICS", "UNSYNCEDLYRICS") ?? "")).filter(Boolean);
   for (const x of texts) if (texts.filter((y) => y === x).length > 1) notes.add(x);
+  const found = (f: Inv) => (lrclib[f.relpath]?.match === "RYM instrumental" ? null : lrclib[f.relpath]?.result);
   const ownLyrics = (f: Inv) => {
     const text = tag(f, "LYRICS", "UNSYNCEDLYRICS");
     return text && !notes.has(bareText(text)) ? lyric(text) : null;
@@ -471,7 +473,7 @@ function resolve(slug: string, choice: J) {
     const wordless = !fix && /[([][^)\]]*\binstrumental\b[^)\]]*[)\]]/i.test(`${known(t?.title, f) ?? ""} ${tag(f, "TITLE") ?? ""} ${f.relpath.split("/").at(-1)}`);
     const ly = fix?.result ? fix.result : fix ? { id: null, instrumental: fix.set === "instrumental" }
       : wordless ? { id: lrclib[f.relpath]?.result?.id ?? null, instrumental: true }
-      : lrclib[f.relpath]?.result ?? (lrclib[f.relpath] && rym?.descriptors?.includes("instrumental") ? { id: 0, instrumental: true } : null);
+      : found(f) ?? (lrclib[f.relpath] && wordlessAlbum(rym?.descriptors) ? { id: 0, instrumental: true } : null);
     const ac = (acoustid[f.relpath] ?? []).filter((m: J) => m.score >= 0.8);
     const acHeard = ac.flatMap((m: J) => m.recordings as string[]);
     const acTop = ac.find((m: J) => !rec.id || m.recordings.includes(rec.id)) ?? ac[0];

@@ -1,5 +1,6 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
 
+import { wordlessAlbum } from "./lib/instrumental";
 import { META } from "./lib/paths";
 import { similarTitle, squash } from "./lib/py";
 import { timestamp } from "./resolve";
@@ -69,7 +70,7 @@ for (const slug of slugs.length ? slugs : all) {
   let failed = 0;
   const rymFile = existsSync(`${META}/raw/${slug}`) ? readdirSync(`${META}/raw/${slug}`).filter((n) => /^rym-.*\.json$/.test(n)).sort().at(-1) : undefined;
   const rym = rymFile ? (JSON.parse(readFileSync(`${META}/raw/${slug}/${rymFile}`, "utf8")) as { data?: { descriptors?: string[] }; descriptors?: string[] }) : null;
-  const instrumental = (rym?.data?.descriptors ?? rym?.descriptors ?? []).includes("instrumental");
+  const instrumental = wordlessAlbum(rym?.data?.descriptors ?? rym?.descriptors);
   for (const t of rec.tracks) {
     const f = t.fields;
     if (!out[t.file]) {
