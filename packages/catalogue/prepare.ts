@@ -4,6 +4,7 @@ import { album as lookupAcoustid, prints } from "./acoustid";
 import { edition as runEdition } from "./edition";
 import { enrich } from "./enrich";
 import { albumOf, rymGrabbed, yearOf, type Album as Base } from "./lib/albums";
+import { slot } from "./lib/fetch";
 import { files } from "./lib/inventory";
 import { CATALOGUE, host, META, PREVIEWS, RAW, SCRIPTS, TAGGING } from "./lib/paths";
 import { load } from "./lib/raw";
@@ -228,6 +229,7 @@ async function album(a: Album): Promise<boolean> {
       return false;
     }
     await step("covers", () => coverGate.run(async () => {
+      await slot("itunes.apple.com", 3100);
       const r = await runAsync(["bun", `${SCRIPTS}/covers.ts`, PREVIEWS, a.slug]);
       if (r.code !== 0) throw new Error(`covers failed: ${r.out.slice(-400)}`);
       await cover(a);

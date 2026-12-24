@@ -37,8 +37,8 @@ export async function enrich(slug: string, path: string, release: string, how: s
   const dr = first("discogs.com/release/", /release\/(\d+)/);
   const dm = first("discogs.com/master/", /master\/(\d+)/);
   await Promise.all([
-    dr && fetchJson(`https://api.discogs.com/releases/${dr}`, 2.6).then((d) => save(slug, `discogs_release_${dr}`, d)),
-    dm && fetchJson(`https://api.discogs.com/masters/${dm}`, 2.6).then((d) => save(slug, `discogs_master_${dm}`, d)),
+    dr && fetchJson(`https://api.discogs.com/releases/${dr}`, 2.6).then((d) => d && save(slug, `discogs_release_${dr}`, d)),
+    dm && fetchJson(`https://api.discogs.com/masters/${dm}`, 2.6).then((d) => d && save(slug, `discogs_master_${dm}`, d)),
   ]);
   mkdirSync(dirname(CHOICES), { recursive: true });
   updateJson(CHOICES, (all) => {
