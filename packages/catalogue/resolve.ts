@@ -56,9 +56,22 @@ const LRC_HEAD = /^\[(?:ar|al|ti|au|by|re|ve|length|offset|#):[^\]]*\]\s*$\n?/gi
 const PLACEHOLDER = /^(?:this (?:track|song) is (?:an )?)?instrumental[.!]?$/i;
 const STUB = /^(?:(?:artist|album|title|from record|record|source)\s*:.*|-\s.*\s-)$/i;
 const bareText = (s: string) => s.replace(LRC_HEAD, "").replace(/\[[\d:.]+\]\s*/g, "").trim();
+const LOOKALIKE: Record<string, string> = Object.fromEntries([..."аеорсухіѕјԁһАВЕКМНОРСТХУІЅЈ"].map((c, i) => [c, "aeopcyxisjdhABEKMHOPCTXYISJ"[i]!]));
+const SCRAPED = /^(?:\[[\d:.]+\])?[ \t]*(?:You might also like|Click to expand\.*)[ \t]*(?:\r?\n|$)/gim;
+
+/** Cyrillic letters that stand in for Latin ones, put back when the text is otherwise in Latin script. */
+function latin(s: string): string {
+  const other = s.match(/\p{Script=Cyrillic}/gu)?.length ?? 0;
+  if (!other || other * 9 > (s.match(/\p{Script=Latin}/gu)?.length ?? 0)) return s;
+  return s.replace(/\p{L}+/gu, (w) => {
+    const out = [...w].map((c) => LOOKALIKE[c] ?? c).join("");
+    return /\p{Script=Cyrillic}/u.test(out) ? w : out;
+  });
+}
+
 function lyric(s: string | null | undefined): string | null {
   if (!s) return s ?? null;
-  s = s.replace(/[\ufffc\ufffd]/g, "").replace(/\n+SONGWRITERS\s*\n[^[]*$/, "").replace(/\n+ID: ?[a-z]{8}\s*$/, "");
+  s = latin(s).replace(SCRAPED, "").replace(/[\ufffc\ufffd]/g, "").replace(/\n+SONGWRITERS\s*\n[^[]*$/, "").replace(/\n+ID: ?[a-z]{8}\s*$/, "");
   const bare = s.replace(LRC_HEAD, "");
   const t = bare === s ? s : bare.replace(/^\s+/, "");
   const text = bareText(s);
