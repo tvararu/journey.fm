@@ -299,6 +299,21 @@ function autoUpscale(slug: string, c: Candidate, cands: Candidate[], why: string
   console.log(`upscaling ${c.width}x${c.height} with 4x-UltraSharpV2 in the background; it becomes the master when done (log in raw/${slug}/covers/upscale.log)`);
 }
 
+async function cropCover(slug: string, cid: string, sides: string, note: string): Promise<void> {
+  const d = `${RAW}/${slug}/covers`;
+  const c = readJson<Candidate[]>(`${d}/candidates.json`).find((x) => x.id === cid);
+  if (!c) throw new Error(`no candidate ${cid} for ${slug}`);
+  const px = sides.split(",").map(Number);
+  const [left, top, right, bottom] = px as [number, number, number, number];
+  const w = c.width - left - right;
+  const h = c.height - top - bottom;
+  if (px.length !== 4 || !px.every((n) => Number.isInteger(n) && n >= 0) || Math.min(w, h) < 200) throw new Error(`cannot trim ${sides} off ${c.width}x${c.height}; give left,top,right,bottom in pixels`);
+  const out = `${d}/crop-${px.join("-")}-${basename(c.path).replace(/\.[^.]+$/, "").slice(0, 40)}.png`;
+  run(["ffmpeg", "-nostdin", "-v", "error", "-y", "-i", `${META}/${c.path}`, "-vf", `crop=${w}:${h}:${left}:${top}:exact=1`, "-frames:v", "1", out]);
+  await addCover(slug, out, c.source, `${note} (trimmed ${sides} off ${basename(c.path)})`);
+  rmSync(out);
+}
+
 async function addCover(slug: string, url: string, source: string, note: string): Promise<void> {
   const d = `${RAW}/${slug}/covers`;
   const p = `${d}/added-${basename(url)}`;
@@ -316,7 +331,9 @@ if (import.meta.main) {
     choose(rest[0]!, rest[1]!, rest[2]!, rest.includes("--keep"), rest.includes("--wait"));
   } else if (cmd === "add" && rest.length >= 4) {
     await addCover(rest[0]!, rest[1]!, rest[2]!, rest[3]!);
-  } else if (cmd && cmd !== "choose" && cmd !== "add" && rest.length) {
+  } else if (cmd === "crop" && rest.length >= 4) {
+    await cropCover(rest[0]!, rest[1]!, rest[2]!, rest[3]!);
+  } else if (cmd && !["choose", "add", "crop"].includes(cmd) && rest.length) {
     const ch = readJson<Record<string, Choice>>(`${CATALOGUE}/editions.json`);
     for (const slug of rest) {
       const choice = ch[slug];
@@ -331,7 +348,7 @@ if (import.meta.main) {
       });
     }
   } else {
-    console.error("usage: covers <slug>... | add <slug> <url> <source> <note> | choose <slug> <candidate-id> <why> [--keep] [--wait]");
+    console.error("usage: covers <slug>... | add <slug> <url> <source> <note> | crop <slug> <candidate-id> <left,top,right,bottom> <note> | choose <slug> <candidate-id> <why> [--keep] [--wait]");
     process.exit(1);
   }
 }

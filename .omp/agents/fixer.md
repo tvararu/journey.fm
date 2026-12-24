@@ -76,6 +76,9 @@ they load the secrets. Agreed rules: `docs/catalogue.md`.
      under 2000 px is upscaled to the master before it returns. When the
      upscale damages soft, grainy or halftone art, choose the original
      again with `--keep` instead of `--wait`. Then `resolve <slug>`.
+     When the right front only needs a scan border or a plain band
+     removed, `covers crop <slug> "<id>" <left,top,right,bottom>
+     "<note>"` trims those pixels into a new candidate to choose.
    - **Lyrics.** Spot-check two tracks: is the text for that song?
      Plain lyrics on an instrumental track, or text that's obviously
      another song, is wrong. Many obscure albums have none, which is
