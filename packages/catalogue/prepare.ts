@@ -89,7 +89,7 @@ async function edition(a: Album): Promise<boolean> {
     const [hit, of] = acoustidHits(a.slug, c.id);
     const ev = [...c.evidence, ...(of && hit === of ? [`AcoustID ${hit}/${of}`] : [])];
     const release = load(a.slug, `mb_release_${c.id}`) as { status?: string; media?: { format?: string }[] } | null;
-    const vinyl = (release?.media ?? []).some((m) => /vinyl/i.test(m.format ?? ""));
+    const vinyl = (release?.media ?? []).some((m) => /vinyl|cartridge|cassette|shellac|reel/i.test(m.format ?? ""));
     const heard = c.evidence.includes("track lengths") || (of > 0 && hit === of);
     return { ...c, ev, hit, of, official: release?.status === "Official", cd: heard && !vinyl, matched: c.evidence.includes("track lengths") };
   });
