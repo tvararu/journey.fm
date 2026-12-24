@@ -63,7 +63,7 @@ for (const t of rec.tracks) {
   const ac = t.ids.acoustid_agrees === true ? "ac ok" : t.ids.acoustid_agrees === false ? "AC DIFFERS" : "ac ?";
   const credits = ["composer", "lyricist", "performer", "producer", "engineer", "mixer"].filter((k) => f[k]?.value?.length).length;
   line(`  ${String(f.track.value ?? "?").padStart(2)} ${f.title.value}${fileTitle && !same(fileTitle, f.title.value) ? `  (file: ${fileTitle})` : ""}` +
-    `  ${f.length.value}s${gap == null ? " (no MB track)" : gap > 2 ? ` MB ${mb}s GAP` : ""}  ${ac}  ${kind}${first ? `: ${first}` : ""}  credits:${credits}`);
+    `  file ${f.length.value}s${gap == null ? " (no MB track)" : gap > 2 ? `, MusicBrainz ${mb}s GAP` : ""}  ${ac}  ${kind}${first ? `: ${first}` : ""}  credits:${credits}`);
 }
 const paired = new Set(rec.tracks.map((t: J) => t.file));
 const extra = fs.filter((f) => !paired.has(f.relpath));
