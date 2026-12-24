@@ -85,6 +85,18 @@ export function evidence(rel: Release, fs: InvFile[], torrent: Torrent | null): 
 const labels = (r: { "label-info"?: LabelInfo[] }): string =>
   (r["label-info"] ?? []).map((l) => `${py(l.label?.name)} ${py(l["catalog-number"])}`).join(", ");
 
+async function groupReleases(slug: string, rgid: string): Promise<Release[]> {
+  type Page = { releases?: Release[]; "release-count"?: number };
+  const all: Release[] = [];
+  for (;;) {
+    const page = await mb<Page>("release", { "release-group": rgid, inc: REL_INC, limit: 100, offset: all.length });
+    all.push(...(page?.releases ?? []));
+    if (!page?.releases?.length || all.length >= (page["release-count"] ?? 0)) break;
+  }
+  save(slug, `mb_rg_releases_${rgid}`, { "release-count": all.length, releases: all });
+  return all;
+}
+
 export async function edition(slug: string, path: string): Promise<Record<string, unknown>> {
   const fs = files(path);
   const f0 = fs[0];
@@ -99,6 +111,12 @@ export async function edition(slug: string, path: string): Promise<Record<string
   const copy = match && redCopy(slug, match);
   const torrent: Torrent | null = copy?.torrent ?? null;
   const group = copy?.group ?? null;
+  const known = new Map<string, Release>();
+  const fetchGroup = async (rgid: string) => {
+    const all = await groupReleases(slug, rgid);
+    for (const r of all) known.set(r.id, r);
+    return all;
+  };
   let discid: [string, string | null, string | null, string, string | null][] = [];
   if (copy && torrent) {
     report["red"] = {
@@ -119,6 +137,7 @@ export async function edition(slug: string, path: string): Promise<Record<string
         const d = save(slug, "mb_discid", await mb<{ releases?: Release[] }>("discid/-", q));
         discid = (d?.releases ?? []).map((r) => [r.id, r.date ?? null, r.country ?? null, labels(r), r.barcode ?? null]);
         report["discid_releases"] = discid;
+        if (discid.length > 2) for (const rgid of new Set((d?.releases ?? []).map((r) => r["release-group"].id))) await fetchGroup(rgid);
         break;
       }
     }
@@ -152,9 +171,7 @@ export async function edition(slug: string, path: string): Promise<Record<string
   for (const rgid of rgids) {
     if (cands.some(([how]) => how !== "file tag") && !(torrent && torrent.media === "WEB")) break;
     const year = torrent?.remasterYear || 0;
-    const q = { "release-group": rgid, inc: "labels+media", limit: 100 };
-    const b = save(slug, `mb_rg_releases_${rgid}`, await mb<{ releases?: Release[] }>("release", q));
-    for (const r of b?.releases ?? []) {
+    for (const r of await fetchGroup(rgid)) {
       const digital = (r.media ?? []).some((m) => m.format === "Digital Media");
       const near = Math.abs(Number((r.date || "0").slice(0, 4) || 0) - year) <= 1;
       if (torrent?.media === "WEB") {
@@ -170,7 +187,7 @@ export async function edition(slug: string, path: string): Promise<Record<string
   for (const [how, rid] of cands) {
     if (seen.has(rid)) continue;
     seen.add(rid);
-    const rel = await mb<Release>(`release/${rid}`, { inc: REL_INC });
+    const rel = known.get(rid) ?? (await mb<Release>(`release/${rid}`, { inc: REL_INC }));
     if (!rel) continue;
     save(slug, `mb_release_${rid}`, rel);
     candidates.push({
