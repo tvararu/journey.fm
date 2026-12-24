@@ -58,7 +58,7 @@ const PLACEHOLDER = /^(?:this (?:track|song) is (?:an )?)?instrumental[.!]?$/i;
 const STUB = /^(?:(?:artist|album|title|from record|record|source)\s*:.*|-\s.*\s-)$/i;
 const bareText = (s: string) => s.replace(LRC_HEAD, "").replace(/\[[\d:.]+\]\s*/g, "").trim();
 const LOOKALIKE: Record<string, string> = Object.fromEntries([..."аеорсухіѕјԁһАВЕКМНОРСТХУІЅЈ"].map((c, i) => [c, "aeopcyxisjdhABEKMHOPCTXYISJ"[i]!]));
-const SCRAPED = /^(?:\[[\d:.]+\])?[ \t]*(?:You might also like|Click to expand\.*)[ \t]*(?:\r?\n|$)/gim;
+const SCRAPED = /^(?:\[[\d:.]+\])?[ \t]*(?:You might also like|Click to expand\.*|[^\n\]]*" Ringtone\ufffc?|-+ www\.LRCgenerator\.com -+)[ \t]*(?:\r?\n|$)/gim;
 
 /** Cyrillic letters that stand in for Latin ones, put back when the text is otherwise in Latin script. */
 function latin(s: string): string {
