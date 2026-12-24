@@ -105,13 +105,19 @@ async function stores(slug: string, choice: Choice): Promise<void> {
     if ([...versions(a)].some((v) => !held.has(v))) return false;
     return !!x && (x === y || x.startsWith(y) || y.startsWith(x));
   };
-  const q = new URLSearchParams({ entity: "album", limit: "10", term: `${first} ${rel.title}` });
-  const it = await fetchJson<{ results?: { artistName?: string; collectionName?: string }[] }>(`https://itunes.apple.com/search?${q}`, 3.1);
-  const hit = (it?.results ?? []).find((r) => same(r.artistName, first) && same(r.collectionName, rel.title)) ?? null;
-  save(slug, "itunes", hit);
-  const dq = new URLSearchParams({ q: `artist:"${first}" album:"${rel.title}"` });
-  const dz = await fetchJson<{ data?: { id: number; title?: string; artist?: { name?: string } }[] }>(`https://api.deezer.com/search/album?${dq}`, 0.3);
-  const dhit = (dz?.data ?? []).find((r) => same(r.artist?.name, first) && same(r.title, rel.title));
+  const best = <T>(found: T[], name: (r: T) => string | undefined, title: (r: T) => string | undefined): T | null => {
+    const fit = found.filter((r) => same(name(r), first) && same(title(r), rel.title));
+    return fit.find((r) => squash(title(r)) === squash(rel.title)) ?? fit[0] ?? null;
+  };
+  if (!existsSync(`${RAW}/${slug}/itunes.json`)) {
+    const q = new URLSearchParams({ entity: "album", limit: "10", term: `${first} ${rel.title}` });
+    const it = await fetchJson<{ results?: { artistName?: string; collectionName?: string }[] }>(`https://itunes.apple.com/search?${q}`, 3.1);
+    save(slug, "itunes", best(it?.results ?? [], (r) => r.artistName, (r) => r.collectionName));
+  }
+  type Album = { id: number; title?: string; artist?: { name?: string } };
+  const deezer = async (q: string) =>
+    best((await fetchJson<{ data?: Album[] }>(`https://api.deezer.com/search/album?${new URLSearchParams({ q })}`, 0.3))?.data ?? [], (r) => r.artist?.name, (r) => r.title);
+  const dhit = (await deezer(`artist:"${first}" album:"${rel.title}"`)) ?? (await deezer(`${first} ${rel.title}`));
   save(slug, "deezer", dhit ? await fetchJson(`https://api.deezer.com/album/${dhit.id}`, 0.3) : null);
 }
 
@@ -164,7 +170,7 @@ async function candidates(slug: string, choice: Choice): Promise<Candidate[]> {
       if (p) add("Cover Art Archive (release group)", p, i.image, i.types, i.comment || "");
     }
   }
-  if (!existsSync(`${RAW}/${slug}/itunes.json`) || !existsSync(`${RAW}/${slug}/deezer.json`)) await stores(slug, choice);
+  if (!existsSync(`${RAW}/${slug}/itunes.json`) || !truthy(load(slug, "deezer"))) await stores(slug, choice);
   const it = load(slug, "itunes") as { artworkUrl100?: string | null; collectionName?: string | null } | null;
   if (truthy(it) && it?.artworkUrl100) {
     const u = it.artworkUrl100.replaceAll("100x100bb", "3000x3000bb");
