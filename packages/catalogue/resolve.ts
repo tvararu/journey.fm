@@ -332,7 +332,7 @@ function resolve(slug: string, choice: J) {
   const caa = load(slug, `caa_release_${rid}`) ?? load(slug, `caa_rg_${choice.release_group}`);
   const f0 = fs[0]!;
   const lrclib = load(slug, "lrclib") ?? {};
-  const lyricsFix: Record<string, { set: "instrumental" | "none"; by: string; why: string }> = load(slug, "lyrics-overrides") ?? {};
+  const lyricsFix: Record<string, { set: "instrumental" | "none" | "lrclib"; by: string; why: string; result?: J }> = load(slug, "lyrics-overrides") ?? {};
   const cr = load(slug, `mb_credits_${rid}`);
   const crTracks = new Map<string, J>((cr?.media ?? []).flatMap((m: J) => (m.tracks ?? []).map((t: J) => [t.id, t.recording])));
 
@@ -370,7 +370,7 @@ function resolve(slug: string, choice: J) {
     edition: field({ RED: rt.title, MusicBrainz: rel.disambiguation }, ["RED", "MusicBrainz"]),
     label,
     catalogue_number: field({
-      RED: rt.catno ? [rt.catno] : null,
+      RED: rt.catno ? uniq((rt.catno as string).split(/;\s*/).filter(Boolean)) : null,
       MusicBrainz: uniq(li.filter((l) => l["catalog-number"] && l["catalog-number"] !== "[none]").map((l) => l["catalog-number"])),
       Discogs: and(dr, () => uniq((dr.labels ?? []).filter((l: J) => l.catno !== "none").map((l: J) => l.catno))),
       files: tagall(fs, "CATALOGNUMBER"),
@@ -454,7 +454,7 @@ function resolve(slug: string, choice: J) {
     const rec = t?.recording ?? {};
     const fix = lyricsFix[f.relpath];
     const wordless = !fix && /[([][^)\]]*\binstrumental\b[^)\]]*[)\]]/i.test(known(t?.title, f) ?? tag(f, "TITLE") ?? "");
-    const ly = fix ? { id: null, instrumental: fix.set === "instrumental" }
+    const ly = fix?.result ? fix.result : fix ? { id: null, instrumental: fix.set === "instrumental" }
       : wordless ? { id: lrclib[f.relpath]?.result?.id ?? null, instrumental: true } : lrclib[f.relpath]?.result;
     const ac = (acoustid[f.relpath] ?? []).filter((m: J) => m.score >= 0.8);
     const acHeard = ac.flatMap((m: J) => m.recordings as string[]);
