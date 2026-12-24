@@ -68,6 +68,14 @@ export function matchLengths(rel: Release, fs: InvFile[]): string {
 
 const GAPS = Array.from({ length: 20 }, (_, x) => `gap ${fixed1(x / 10)} s`);
 
+/** Which of the numbers RED lists this release carries: 0 for the first, -1 for none. */
+export function listedAt(rel: Release, torrent: Torrent | null): number {
+  const has = new Set([...(rel["label-info"] ?? []).map((l) => norm(l["catalog-number"])), norm(rel.barcode)]);
+  has.delete("");
+  const listed = torrent?.remasterCatalogueNumber ?? "";
+  return has.has(norm(listed)) ? 0 : listed.split(/[/;,]/).findIndex((n) => has.has(norm(n)));
+}
+
 export function evidence(rel: Release, fs: InvFile[], torrent: Torrent | null): string[] {
   const t0 = fs[0]!.tags;
   const cat = new Set((rel["label-info"] ?? []).map((l) => norm(l["catalog-number"])));
@@ -75,8 +83,7 @@ export function evidence(rel: Release, fs: InvFile[], torrent: Torrent | null): 
   const ev: string[] = [];
   const lengths = matchLengths(rel, fs);
   if (GAPS.some((g) => lengths.endsWith(g))) ev.push("track lengths");
-  const listed = torrent?.remasterCatalogueNumber ?? "";
-  if ([listed, ...listed.split(/[/;,]/)].some((n) => cat.has(norm(n)) || (rel.barcode && norm(n) === rel.barcode))) ev.push("RED catalogue number");
+  if (listedAt(rel, torrent) >= 0) ev.push("RED catalogue number");
   if (cat.has(norm(t0["CATALOGNUMBER"]))) ev.push("file catalogue number");
   if (rel.barcode && rel.barcode === t0["BARCODE"]) ev.push("file barcode");
   if (torrent && (rel.date || "").slice(0, 4) === py(torrent.remasterYear)) ev.push("RED year");
@@ -215,6 +222,7 @@ export async function edition(slug: string, path: string, groups: string[] = [])
       title: rel.disambiguation ?? null,
       lengths: matchLengths(rel, fs),
       rg: rel["release-group"].id,
+      listed: listedAt(rel, torrent),
       evidence: evidence(rel, fs, torrent),
     });
   }

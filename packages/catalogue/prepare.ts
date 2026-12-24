@@ -10,7 +10,7 @@ import { files } from "./lib/inventory";
 import { CATALOGUE, host, META, PREVIEWS, RAW, SCRIPTS, TAGGING } from "./lib/paths";
 import { load } from "./lib/raw";
 
-type Candidate = { how: string; id: string; date: string | null; evidence: string[]; lengths: string };
+type Candidate = { how: string; id: string; date: string | null; evidence: string[]; lengths: string; listed?: number };
 type Release = { media: { tracks?: { recording?: { id: string } }[] }[] };
 type Album = Base & { log: string[] };
 
@@ -97,12 +97,14 @@ async function edition(a: Album): Promise<boolean> {
   const tagged = t0["MUSICBRAINZ_ALBUMID"];
   const fileYear = yearOf(t0);
   const day = (c: Candidate) => Number((c.date ?? "").replace(/-/g, "").padEnd(8, "9")) || 99999999;
+  const gap = (c: Candidate) => Number(/worst length gap ([\d.]+) s$/.exec(c.lengths)?.[1] ?? 99);
+  const listed = (c: Candidate) => (c.listed == null || c.listed < 0 ? 99 : c.listed);
   const rank = (c: (typeof scored)[number]) => [
     Number(c.official), Number(c.cd), Number(c.matched), c.ev.length, c.hit,
     Number(c.id === tagged), Number(c.how === "discid"), Number(c.ev.includes("RED year")),
-    Number(!!fileYear && Number((c.date ?? "").slice(0, 4)) === fileYear), -day(c),
+    Number(!!fileYear && Number((c.date ?? "").slice(0, 4)) === fileYear), -listed(c), -gap(c), -day(c),
   ];
-  const BREAKERS = ["the files' MusicBrainz tag", "disc ID order", "RED year", "the files' year", "earliest date"];
+  const BREAKERS = ["the files' MusicBrainz tag", "disc ID order", "RED year", "the files' year", "the number RED lists first", "closest lengths", "earliest date"];
   const cmp = (x: number[], y: number[]) => x.reduce((d, v, i) => d || y[i]! - v, 0);
   scored.sort((x, y) => cmp(rank(x), rank(y)));
   const best = scored[0]!;
