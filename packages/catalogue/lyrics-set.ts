@@ -2,16 +2,16 @@ import { existsSync, readFileSync } from "node:fs";
 
 import { CATALOGUE, RAW } from "./lib/paths";
 import { dump } from "./lib/py";
+import { oneTrack } from "./lib/tracks";
 
 const [slug, which, set, ...why] = Bun.argv.slice(2);
 const id = set?.match(/^lrclib:(\d+)$/)?.[1];
 if (!(slug && which && (id || set === "instrumental" || set === "none" || set === "clear"))) {
-  console.error('usage: lyrics-set <slug> <track number | file> instrumental|none|clear|lrclib:<id> ["why"]');
+  console.error('usage: lyrics-set <slug> <track number | disc/number | file> instrumental|none|clear|lrclib:<id> ["why"]');
   process.exit(1);
 }
-const rec = JSON.parse(readFileSync(`${CATALOGUE}/${slug}.json`, "utf8")) as { tracks: { file: string; fields: { track: { value: string } } }[] };
-const t = rec.tracks.find((x) => x.file === which || x.fields.track.value === which);
-if (!t) throw new Error(`no track ${which} in ${slug}`);
+const rec = JSON.parse(readFileSync(`${CATALOGUE}/${slug}.json`, "utf8")) as { tracks: { file: string; fields: Record<string, { value?: unknown } | null> }[] };
+const t = oneTrack(rec.tracks, which);
 const p = `${RAW}/${slug}/lyrics-overrides.json`;
 const all = (existsSync(p) ? (JSON.parse(readFileSync(p, "utf8")) as { data: Record<string, unknown> }).data : {}) as Record<string, unknown>;
 if (set === "clear") delete all[t.file];

@@ -81,7 +81,8 @@ they load the secrets. Agreed rules: `docs/catalogue.md`.
      another song, is wrong. Many obscure albums have none, which is
      fine. Fix a wrong one with `lyrics-set <slug> <track> none
      "<why>"` (or `instrumental`, or `lrclib:<id>` to take another LRCLIB
-     entry listed in `lrclib.json`), then `resolve`.
+     entry listed in `lrclib.json`), then `resolve`. On an album of
+     several discs `<track>` is `<disc>/<number>`.
 3. Record the verdict:
    `mise run verdict <slug> approve "<one paragraph>"` or
    `mise run verdict <slug> flag "<what's wrong, what you checked>"`.
