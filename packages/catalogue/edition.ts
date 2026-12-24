@@ -184,7 +184,7 @@ export async function edition(slug: string, path: string, groups: string[] = [])
     report["rg_search"] = rgids;
   }
   for (const rgid of rgids) {
-    if (cands.some(([how]) => how !== "file tag") && !(torrent && torrent.media === "WEB")) break;
+    if (!groups.length && cands.some(([how]) => how !== "file tag") && !(torrent && torrent.media === "WEB")) break;
     const year = torrent?.remasterYear || 0;
     const all = await fetchGroup(rgid);
     const web = all.filter((r) => {

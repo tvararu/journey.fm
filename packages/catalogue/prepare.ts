@@ -67,12 +67,16 @@ async function edition(a: Album): Promise<boolean> {
   const [, looked] = await Promise.all([runEdition(a.slug, a.path), lookupAcoustid(a.slug, a.path)]);
   if (looked.missing.length) say(a, `AcoustID: no fingerprint for ${looked.missing.length} files`);
   const found = () => (load(a.slug, "edition-report") as { candidates: Candidate[] } | null)?.candidates ?? [];
-  if (!found().length) {
+  const heardAll = (c: Candidate) => {
+    const [hit, of] = acoustidHits(a.slug, c.id);
+    return of > 0 && hit === of;
+  };
+  if (!found().some((c) => c.evidence.length || heardAll(c))) {
     const ac = (load(a.slug, "acoustid") ?? {}) as Record<string, { score: number; recordings: string[] }[] | null>;
     const heard = Object.values(ac).map((ms) => (ms ?? []).filter((m) => m.score >= 0.8).flatMap((m) => m.recordings)).filter((r) => r.length);
     const groups = await groupsHeard(heard);
     if (groups.length) {
-      say(a, `edition: search found nothing; AcoustID points at ${groups.length} release groups`);
+      say(a, `edition: search found nothing that fits; AcoustID points at ${groups.length} release groups`);
       await runEdition(a.slug, a.path, groups);
     }
   }
