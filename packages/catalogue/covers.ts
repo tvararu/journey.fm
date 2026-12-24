@@ -180,14 +180,21 @@ async function candidates(slug: string, choice: Choice): Promise<Candidate[]> {
       and (p.type = 3 or not exists (select 1 from pictures q join files g on g.id = q.file_id where g.album_id = f.album_id and q.type = 3))`,
     )
     .all(album.id);
-  for (const { sha256: h } of pictures) add("files (embedded)", blob(h));
+  const own = (source: string, h: string, note?: string) => {
+    try {
+      add(source, blob(h), undefined, undefined, note);
+    } catch (e) {
+      console.error(`skipped an unreadable image in the files: ${(e as Error).message}`);
+    }
+  };
+  for (const { sha256: h } of pictures) own("files (embedded)", h);
   const extras = db
     .query<{ relpath: string; sha256: string }, [number]>(
       `select relpath, sha256 from extras where album_id = ? and (lower(relpath) like '%.jpg' or lower(relpath) like '%.jpeg'
       or lower(relpath) like '%.png')`,
     )
     .all(album.id);
-  for (const { relpath, sha256: h } of extras) add("files (folder)", blob(h), undefined, undefined, relpath);
+  for (const { relpath, sha256: h } of extras) own("files (folder)", h, relpath);
   const prev = existsSync(`${d}/candidates.json`) ? readJson<Candidate[]>(`${d}/candidates.json`) : [];
   const kept = prev.filter((c) => /^(added|upscaled)-/.test(basename(c.path)) && !out.some((x) => x.id === c.id));
   dump(`${d}/candidates.json`, [...out, ...kept]);
