@@ -128,18 +128,24 @@ export async function edition(slug: string, path: string): Promise<Record<string
   const tagged = t0["MUSICBRAINZ_ALBUMID"] || t0["MUSICBRAINZ ALBUM ID"];
   if (tagged) cands.push(["file tag", tagged]);
   let rgids = [t0["MUSICBRAINZ_RELEASEGROUPID"] || t0["MUSICBRAINZ RELEASE GROUP ID"]].filter((x): x is string => !!x);
-  if (!rgids.length && !cands.length && artist && album) {
+  if (!rgids.length && !cands.length) {
     const quote = (x: string) => `"${x.replace(/["\\]/g, " ")}"`;
-    const titles = [...new Set([group && unescapeHtml(group.group.name), album].filter((x): x is string => !!x))];
-    for (const title of titles) {
-      const q = { query: `artist:${quote(artist)} AND releasegroup:${quote(title)}`, limit: 5 };
-      type Hit = { id: string; score: number; "primary-type"?: string; "first-release-date"?: string };
-      const found = save(slug, "mb_rg_search", await mb<{ "release-groups"?: Hit[] }>("release-group", q));
-      const year = yearOf(t0);
-      const album = (g: Hit) => Number(g["primary-type"] === "Album");
-      const away = (g: Hit) => (year && g["first-release-date"] ? Math.abs(Number(g["first-release-date"].slice(0, 4)) - year) : 0);
-      rgids = (found?.["release-groups"] ?? []).filter((g) => g.score >= 90).sort((x, y) => album(y) - album(x) || away(x) - away(y)).slice(0, 2).map((g) => g.id);
-      if (rgids.length) break;
+    const plain = (x: string) => x.replaceAll("_", " ").replace(/\s*[[({][^\])}]*[\])}]/g, "").replace(/\s+/g, " ").trim();
+    const [, artistDir = "", albumDir = ""] = path.split("/");
+    const unique = (xs: (string | null | undefined)[]) => [...new Set(xs.filter((x): x is string => !!x))];
+    const titles = unique([group && unescapeHtml(group.group.name), album, album && plain(album), plain(albumDir)]);
+    const artists = unique([artist, plain(artistDir)]);
+    search: for (const title of titles) {
+      for (const name of artists) {
+        const q = { query: `artist:${quote(name)} AND releasegroup:${quote(title)}`, limit: 5 };
+        type Hit = { id: string; score: number; "primary-type"?: string; "first-release-date"?: string };
+        const found = save(slug, "mb_rg_search", await mb<{ "release-groups"?: Hit[] }>("release-group", q));
+        const year = yearOf(t0);
+        const album = (g: Hit) => Number(g["primary-type"] === "Album");
+        const away = (g: Hit) => (year && g["first-release-date"] ? Math.abs(Number(g["first-release-date"].slice(0, 4)) - year) : 0);
+        rgids = (found?.["release-groups"] ?? []).filter((g) => g.score >= 90).sort((x, y) => album(y) - album(x) || away(x) - away(y)).slice(0, 2).map((g) => g.id);
+        if (rgids.length) break search;
+      }
     }
     report["rg_search"] = rgids;
   }
