@@ -16,11 +16,22 @@ const ARCHIVE = () => `${host.meta}/archive`;
 const BACKUP = () => `${host.meta}/write-backup`;
 const CREDITS = ["composer", "lyricist", "writer", "arranger", "conductor", "performer", "producer", "engineer", "mixer", "remixer"];
 const LANGUAGES: Record<string, string> = {
-  Afrikaans: "afr", Arabic: "ara", Bulgarian: "bul", Chinese: "zho", Croatian: "hrv", Czech: "ces", Danish: "dan", Dutch: "nld",
-  English: "eng", Estonian: "est", Faroese: "fao", Finnish: "fin", French: "fra", German: "deu", Greek: "ell", Haitian: "hat",
-  Hebrew: "heb", Hindi: "hin", Hungarian: "hun", Icelandic: "isl", Italian: "ita", Japanese: "jpn", Korean: "kor", Kurdish: "kur",
-  Latin: "lat", Norwegian: "nor", "Old Norse": "non", Polish: "pol", Portuguese: "por", Romanian: "ron", Russian: "rus",
-  Sanskrit: "san", Serbian: "srp", Slovak: "slk", Spanish: "spa", Swedish: "swe", Turkish: "tur", Ukrainian: "ukr", Zulu: "zul",
+  Afrikaans: "afr", Albanian: "sqi", Amharic: "amh", "Ancient Greek": "grc", Arabic: "ara", Armenian: "hye", Aymara: "aym",
+  Azerbaijani: "aze", Bambara: "bam", Basque: "eus", Belarusian: "bel", Bengali: "ben", Bosnian: "bos", Breton: "bre",
+  Bulgarian: "bul", Burmese: "mya", Cantonese: "yue", Catalan: "cat", Chinese: "zho", Corsican: "cos", Croatian: "hrv",
+  Czech: "ces", Danish: "dan", Dutch: "nld", English: "eng", Esperanto: "epo", Estonian: "est", Faroese: "fao", Finnish: "fin",
+  French: "fra", Galician: "glg", Georgian: "kat", German: "deu", Greek: "ell", Guarani: "grn", Gujarati: "guj", Haitian: "hat",
+  Hausa: "hau", Hawaiian: "haw", Hebrew: "heb", Hindi: "hin", Hungarian: "hun", Icelandic: "isl", Igbo: "ibo", Indonesian: "ind",
+  Inuktitut: "iku", Irish: "gle", Italian: "ita", Japanese: "jpn", Javanese: "jav", Kannada: "kan", Kazakh: "kaz", Khmer: "khm",
+  Korean: "kor", Kurdish: "kur", Lao: "lao", Latin: "lat", Latvian: "lav", Lithuanian: "lit", Luxembourgish: "ltz",
+  Macedonian: "mkd", Malay: "msa", Malayalam: "mal", Maltese: "mlt", Mandarin: "cmn", Maori: "mri", Marathi: "mar",
+  Mongolian: "mon", Nepali: "nep", "Northern Sami": "sme", Norwegian: "nor", Occitan: "oci", "Old English": "ang",
+  "Old Norse": "non", Panjabi: "pan", Pashto: "pus", Persian: "fas", Polish: "pol", Portuguese: "por", Punjabi: "pan",
+  Quechua: "que", Romani: "rom", Romanian: "ron", Russian: "rus", Samoan: "smo", Sanskrit: "san", "Scottish Gaelic": "gla",
+  Serbian: "srp", Sinhala: "sin", Slovak: "slk", Slovene: "slv", Slovenian: "slv", Somali: "som", Spanish: "spa", Swahili: "swa",
+  Swedish: "swe", Tagalog: "tgl", Tamil: "tam", Tatar: "tat", Telugu: "tel", Thai: "tha", Tibetan: "bod", Turkish: "tur",
+  Ukrainian: "ukr", Urdu: "urd", Uzbek: "uzb", Vietnamese: "vie", Welsh: "cym", Wolof: "wol", Xhosa: "xho", Yiddish: "yid",
+  Yoruba: "yor", Zulu: "zul",
 };
 
 const value = (f: J) => (f && typeof f === "object" && !Array.isArray(f) && "value" in f ? f.value : f);
@@ -269,7 +280,13 @@ for (const slug of positionals) {
     continue;
   }
   const dir = `${META}/writes/${slug}`;
-  stage(rec, stamp, dir, !!values.backup);
+  try {
+    stage(rec, stamp, dir, !!values.backup);
+  } catch (e) {
+    console.log(`SKIPPED ${slug}: ${(e as Error).message}`);
+    process.exitCode = 1;
+    continue;
+  }
   run(["ssh", host.ssh, "mkdir", "-p", `${STAGE()}/${slug}`]);
   run(["rsync", "-a", "--delete", `${dir}/`, `${host.ssh}:${STAGE()}/${slug}/`]);
   run(["ssh", host.ssh, "bash", `${STAGE()}/${slug}/write.sh`]);
