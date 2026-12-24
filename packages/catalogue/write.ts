@@ -60,7 +60,8 @@ function albumTags(rec: J, stamp: string): Tags {
   put("ALBUM", value(a.title));
   put("ALBUMARTIST", value(a.album_artist));
   put("ALBUMARTISTSORT", value(a.album_artist_sort));
-  put("RELEASETYPE", rg ? [rg["primary-type"], ...(rg["secondary-types"] ?? [])].filter(Boolean).map((t: string) => t.toLowerCase()) : []);
+  const byHand = ["deity", "claude"].includes(a.release_type?.source) ? String(value(a.release_type) ?? "").split(" + ") : null;
+  put("RELEASETYPE", byHand ? byHand.map((t) => t.toLowerCase()) : rg ? [rg["primary-type"], ...(rg["secondary-types"] ?? [])].filter(Boolean).map((t: string) => t.toLowerCase()) : []);
   put("RELEASESTATUS", value(a.release_status));
   put("ORIGINALDATE", value(a.original_date));
   put("DATE", value(a.date));
