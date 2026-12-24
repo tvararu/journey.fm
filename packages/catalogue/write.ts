@@ -16,9 +16,11 @@ const ARCHIVE = () => `${host.meta}/archive`;
 const BACKUP = () => `${host.meta}/write-backup`;
 const CREDITS = ["composer", "lyricist", "writer", "arranger", "conductor", "performer", "producer", "engineer", "mixer", "remixer"];
 const LANGUAGES: Record<string, string> = {
-  Arabic: "ara", Chinese: "zho", Dutch: "nld", English: "eng", French: "fra", German: "deu", Greek: "ell",
-  Haitian: "hat", Hungarian: "hun", Italian: "ita", Japanese: "jpn", Latin: "lat", Norwegian: "nor",
-  Portuguese: "por", Romanian: "ron", Russian: "rus", Sanskrit: "san", Spanish: "spa", Swedish: "swe", Ukrainian: "ukr",
+  Afrikaans: "afr", Arabic: "ara", Bulgarian: "bul", Chinese: "zho", Croatian: "hrv", Czech: "ces", Danish: "dan", Dutch: "nld",
+  English: "eng", Estonian: "est", Faroese: "fao", Finnish: "fin", French: "fra", German: "deu", Greek: "ell", Haitian: "hat",
+  Hebrew: "heb", Hindi: "hin", Hungarian: "hun", Icelandic: "isl", Italian: "ita", Japanese: "jpn", Korean: "kor", Kurdish: "kur",
+  Latin: "lat", Norwegian: "nor", "Old Norse": "non", Polish: "pol", Portuguese: "por", Romanian: "ron", Russian: "rus",
+  Sanskrit: "san", Serbian: "srp", Slovak: "slk", Spanish: "spa", Swedish: "swe", Turkish: "tur", Ukrainian: "ukr", Zulu: "zul",
 };
 
 const value = (f: J) => (f && typeof f === "object" && !Array.isArray(f) && "value" in f ? f.value : f);
@@ -29,8 +31,9 @@ const named = (xs: { name: string; id: number }[] | undefined) => (xs ?? []).map
 function languages(f: J): string[] {
   const v = value(f);
   if (!v) return [];
-  if (f.source !== "RYM") return [String(v)];
-  return String(v).split(", ").map((n) => {
+  const names = String(v).split(/,\s*/).filter(Boolean);
+  if (f.source !== "RYM") return names;
+  return names.map((n) => {
     const code = LANGUAGES[n];
     if (!code) throw new Error(`no ISO 639-3 code for language ${n}`);
     return code;
