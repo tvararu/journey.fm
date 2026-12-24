@@ -270,14 +270,16 @@ function choose(slug: string, cid: string, why: string, keep = false, wait = fal
       embed_size: dims(small),
     };
   });
-  if (!keep) autoUpscale(slug, c, cands, wait);
+  if (!keep) autoUpscale(slug, c, cands, why, wait);
   const kb = (n: number) => Math.floor(n / 1024);
   console.log([slug, c.width, "x", c.height, kb(c.bytes), "KB ->", kb(size(master)), "KB", method].join(" "));
 }
 
-function autoUpscale(slug: string, c: Candidate, cands: Candidate[], wait = false): void {
+function autoUpscale(slug: string, c: Candidate, cands: Candidate[], why: string, wait = false): void {
   if (Math.max(c.width, c.height) >= AUTO_UPSCALE_BELOW || c.source.startsWith("Upscaled")) return;
-  if (cands.some((x) => x.source === "Upscaled (ultrasharpv2)" && x.note?.startsWith(`${c.source} ${c.width}x${c.height}`))) return;
+  const stem = basename(c.path).replace(/\.[^.]+$/, "");
+  const made = cands.find((x) => basename(x.path) === `upscaled-ultrasharpv2-${stem}.png` && existsSync(`${META}/${x.path}`));
+  if (made) return choose(slug, made.id, `${why}; upscaled earlier`, true);
   const args = ["bun", `${import.meta.dir}/upscale.ts`, slug, c.id, "ultrasharpv2", "--master"];
   if (wait) {
     console.log(`upscaling ${c.width}x${c.height} with 4x-UltraSharpV2 and waiting for it`);
