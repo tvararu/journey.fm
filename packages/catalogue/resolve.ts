@@ -1,7 +1,7 @@
 import { Database } from "bun:sqlite";
 import { existsSync, readdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 
-import { wordlessAlbum } from "./lib/instrumental";
+import { sings, wordlessAlbum } from "./lib/instrumental";
 import { discOf } from "./lib/inventory";
 import { overrides } from "./lib/overrides";
 import { META, RECORDS } from "./lib/paths";
@@ -460,10 +460,10 @@ function resolve(slug: string, choice: J) {
   const notes = new Set<string>();
   const texts = fs.map((f) => bareText(tag(f, "LYRICS", "UNSYNCEDLYRICS") ?? "")).filter(Boolean);
   for (const x of texts) if (texts.filter((y) => y === x).length > 1) notes.add(x);
-  const found = (f: Inv) => {
+  const found = (f: Inv, sung: boolean) => {
     const { match, result: r } = lrclib[f.relpath] ?? {};
     if (r && match !== "RYM instrumental" && (r.instrumental || r.syncedLyrics || r.plainLyrics)) return r;
-    if (lrclib[f.relpath] && wordlessAlbum(rym?.descriptors)) return { id: 0, instrumental: true };
+    if (lrclib[f.relpath] && !sung && wordlessAlbum(rym?.descriptors)) return { id: 0, instrumental: true };
     return match === "RYM instrumental" ? null : r;
   };
   const ownLyrics = (f: Inv) => {
@@ -474,11 +474,12 @@ function resolve(slug: string, choice: J) {
   const tracks = fs.map((f, i) => {
     const [disc, t, count] = pairs[i] === undefined ? [null, null, null] : mtracks[pairs[i]]!;
     const rec = t?.recording ?? {};
+    const credited = t && cr ? credits(crTracks.get(t.id), cr.relations ?? []) : null;
     const fix = lyricsFix[f.relpath];
     const wordless = !fix && /[([][^)\]]*\binstrumental\b[^)\]]*[)\]]/i.test(`${known(t?.title, f) ?? ""} ${tag(f, "TITLE") ?? ""} ${f.relpath.split("/").at(-1)}`);
     const ly = fix?.result ? fix.result : fix ? { id: null, instrumental: fix.set === "instrumental" }
       : wordless ? { id: lrclib[f.relpath]?.result?.id ?? null, instrumental: true }
-      : found(f);
+      : found(f, sings(credited?.performer));
     const ac = (acoustid[f.relpath] ?? []).filter((m: J) => m.score >= 0.8);
     const acHeard = ac.flatMap((m: J) => m.recordings as string[]);
     const acTop = ac.find((m: J) => !rec.id || m.recordings.includes(rec.id)) ?? ac[0];
@@ -499,7 +500,7 @@ function resolve(slug: string, choice: J) {
         }, ["LRCLIB synced", "files", "LRCLIB plain"]),
         instrumental: field({ LRCLIB: ly?.instrumental || placeholder(ly?.syncedLyrics) || placeholder(ly?.plainLyrics) || null }, ["LRCLIB"]),
         acoustid: field({ AcoustID: acTop?.id ?? null, files: tag(f, "ACOUSTID_ID") }, ["AcoustID", "files"]),
-        ...creditFields(t && cr ? credits(crTracks.get(t.id), cr.relations ?? []) : null, f),
+        ...creditFields(credited, f),
       },
       order: pairs[i] ?? 1e6 + i,
       ids: { musicbrainz_track: t?.id ?? null, musicbrainz_recording: rec.id ?? null, lrclib: ly?.id ?? null,
