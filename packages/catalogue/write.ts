@@ -145,6 +145,8 @@ function stage(rec: J, stamp: string, dir: string, backup: boolean): void {
   const A = `${host.library}/${rec.path}`;
   const S = `${STAGE()}/${rec.slug}`;
   const sh = ["set -euo pipefail", `A=${q(A)}`, `S=${q(S)}`];
+  const files = rec.tracks.map((t: J) => `"$A"/${q(t.file)}`).join(" ");
+  sh.push(`files=(${files})`, `flac -t -s "\${files[@]}" || { echo "damaged audio, nothing changed"; exit 1; }`);
   if (backup) sh.push(`B=${q(`${BACKUP()}/${rel}`)}`, `if [[ ! -e "$B" ]]; then mkdir -p "$B" && cp -a "$A/." "$B/"; fi`);
   rec.tracks.forEach((t: J, i: number) => {
     const n = String(i + 1).padStart(3, "0");
@@ -160,9 +162,7 @@ function stage(rec: J, stamp: string, dir: string, backup: boolean): void {
     }
     sh.push(`metaflac --remove --block-type=PICTURE ${F}`, `${set} --import-picture-from="3||||$S/embed.jpg" ${F}`);
   });
-  const files = rec.tracks.map((t: J) => `"$A"/${q(t.file)}`).join(" ");
   sh.push(
-    `files=(${files})`,
     `if (($(for f in "\${files[@]}"; do metaflac --no-filename --show-sample-rate --show-bps --show-channels "$f" | paste -sd' '; done | sort -u | wc -l) > 1)); then`,
     `  for f in "\${files[@]}"; do metaflac --add-replay-gain "$f"; metaflac --remove-tag=REPLAYGAIN_ALBUM_GAIN --remove-tag=REPLAYGAIN_ALBUM_PEAK "$f"; done`,
     `else metaflac --add-replay-gain "\${files[@]}"; fi`,
@@ -287,8 +287,14 @@ for (const slug of positionals) {
     process.exitCode = 1;
     continue;
   }
-  run(["ssh", host.ssh, "mkdir", "-p", `${STAGE()}/${slug}`]);
-  run(["rsync", "-a", "--delete", `${dir}/`, `${host.ssh}:${STAGE()}/${slug}/`]);
-  run(["ssh", host.ssh, "bash", `${STAGE()}/${slug}/write.sh`]);
+  try {
+    run(["ssh", host.ssh, "mkdir", "-p", `${STAGE()}/${slug}`]);
+    run(["rsync", "-a", "--delete", `${dir}/`, `${host.ssh}:${STAGE()}/${slug}/`]);
+    run(["ssh", host.ssh, "bash", `${STAGE()}/${slug}/write.sh`]);
+  } catch (e) {
+    console.log(`FAILED ${slug}: ${(e as Error).message}`);
+    process.exitCode = 1;
+    continue;
+  }
   appendFileSync(`${RECORDS}/writes.jsonl`, `${JSON.stringify({ album: rec.path, slug, at: new Date().toISOString().slice(0, 16), by: "claude", fingerprint: fingerprint(rec) })}\n`);
 }
