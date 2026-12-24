@@ -4,22 +4,17 @@ import { album as lookupAcoustid, prints } from "./acoustid";
 import { edition as runEdition, groupsHeard } from "./edition";
 import { enrich } from "./enrich";
 import { albumOf, rymGrabbed, yearOf, type Album as Base } from "./lib/albums";
+import { pickCover, type Cover } from "./lib/art";
 import { slot } from "./lib/fetch";
 import { files } from "./lib/inventory";
 import { CATALOGUE, host, META, PREVIEWS, RAW, SCRIPTS, TAGGING } from "./lib/paths";
 import { load } from "./lib/raw";
 
 type Candidate = { how: string; id: string; date: string | null; evidence: string[]; lengths: string };
-type Cover = { id: string; source: string; types: string[]; width: number; height: number; path: string };
 type Release = { media: { tracks?: { recording?: { id: string } }[] }[] };
 type Album = Base & { log: string[] };
 
 const HERE = SCRIPTS;
-const COVER_TIERS = [
-  "Cover Art Archive (release)", "Cover Art Archive (same catalogue number)", "Cover Art Archive (release group)",
-  "iTunes", "Deezer", "files (folder)", "files (embedded)",
-];
-
 const paths = Bun.argv.slice(2);
 if (!paths.length) {
   console.error('usage: prepare "Music/Artist/Album" ...');
@@ -122,27 +117,6 @@ async function edition(a: Album): Promise<boolean> {
   return true;
 }
 
-const SAME_ART = 0.35;
-
-async function thumb(path: string): Promise<Uint8Array> {
-  const p = Bun.spawn(["ffmpeg", "-nostdin", "-v", "error", "-i", `${META}/${path}`, "-vf", "scale=24:24:flags=area,format=gray", "-frames:v", "1", "-f", "rawvideo", "-"], { stdout: "pipe", stderr: "ignore" });
-  return new Uint8Array(await new Response(p.stdout).arrayBuffer());
-}
-
-function difference(a: Uint8Array, b: Uint8Array): number {
-  if (a.length !== b.length || !a.length) return Infinity;
-  const z = (v: Uint8Array) => {
-    const m = v.reduce((x, y) => x + y, 0) / v.length;
-    const sd = Math.sqrt(v.reduce((x, y) => x + (y - m) ** 2, 0) / v.length) || 1;
-    return [...v].map((x) => (x - m) / sd);
-  };
-  const x = z(a);
-  const y = z(b);
-  let s = 0;
-  for (let i = 0; i < x.length; i++) s += Math.abs(x[i]! - y[i]!);
-  return s / x.length;
-}
-
 async function cover(a: Album): Promise<void> {
   const kept = existsSync(`${CATALOGUE}/covers.json`)
     ? (JSON.parse(readFileSync(`${CATALOGUE}/covers.json`, "utf8")) as Record<string, { chosen: { source: string; width: number; height: number } }>)[a.slug]
@@ -152,47 +126,12 @@ async function cover(a: Album): Promise<void> {
     return;
   }
   const cands = JSON.parse(readFileSync(`${RAW}/${a.slug}/covers/candidates.json`, "utf8")) as Cover[];
-  const ratio = (c: Cover) => Math.max(c.width, c.height) / Math.min(c.width, c.height);
-  const usable = cands.filter((c) => COVER_TIERS.includes(c.source) && (c.types.includes("Front") || !c.types.length) && ratio(c) <= 1.2);
-  const square = usable.filter((c) => ratio(c) <= 1.05);
-  const fronts = square.length ? square : usable;
-  const typed = (c: Cover) => Number(!c.types.includes("Front"));
-  const marred = (c: Cover) => Number(c.types.some((t) => ["Medium", "Sticker", "Obi", "Spine", "Back", "Tray"].includes(t)));
-  fronts.sort((x, y) => marred(x) - marred(y) || COVER_TIERS.indexOf(x.source) - COVER_TIERS.indexOf(y.source) || typed(x) - typed(y) || y.width * y.height - x.width * x.height);
-  const edition = fronts[0];
-  if (!edition) {
+  const picked = await pickCover(cands);
+  if (!picked) {
     say(a, "cover: no front candidate; pick one by hand");
     return;
   }
-  let c = edition;
-  let why = `auto-picked: ${c.source} front, ${c.width}x${c.height}`;
-  const own = fronts.filter((x) => x.source.startsWith("files") && Math.min(x.width, x.height) >= 500 && x !== edition)
-    .sort((x, y) => y.width * y.height - x.width * x.height);
-  if (!edition.source.startsWith("files") && own.length) {
-    const mine = await thumb(edition.path);
-    for (const x of own) {
-      const d = difference(mine, await thumb(x.path));
-      if (d <= SAME_ART) {
-        why = `auto-picked: the files' own ${x.source} image ${x.width}x${x.height}, the same art as the ${edition.source} front (difference ${d.toFixed(2)}); deity prefers the art already in the files over scans`;
-        c = x;
-        break;
-      }
-    }
-  }
-  if (Math.max(c.width, c.height) < 2000) {
-    const mine = await thumb(c.path);
-    const big = fronts.filter((x) => Math.max(x.width, x.height) > Math.max(c.width, c.height) &&
-      (c === edition || x.source === "iTunes" || x.source === "Deezer"))
-      .sort((x, y) => y.width * y.height - x.width * x.height);
-    for (const x of big) {
-      const d = difference(mine, await thumb(x.path));
-      if (d <= SAME_ART) {
-        why = `auto-picked: ${x.source} ${x.width}x${x.height}, the same art as the ${c.source} front (${c.width}x${c.height}, difference ${d.toFixed(1)}) at full resolution`;
-        c = x;
-        break;
-      }
-    }
-  }
+  const { cover: c, edition, why } = picked;
   const { code, out } = await runAsync(["bun", `${SCRIPTS}/covers.ts`, "choose", a.slug, c.id, why, "--wait"]);
   if (code !== 0) throw new Error(`covers choose failed: ${out.slice(-400)}`);
   say(a, `cover: ${c.source} ${c.width}x${c.height}${c !== edition ? ` (same art as the ${edition.width} px edition front)` : ""}${out.includes("upscaling") ? ", upscaling to master" : ""}`);

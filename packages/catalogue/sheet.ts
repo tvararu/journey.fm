@@ -1,5 +1,6 @@
 import { existsSync, readFileSync } from "node:fs";
 
+import { likeness, SAME_ART, thumb } from "./lib/art";
 import { CATALOGUE, META, RAW } from "./lib/paths";
 
 type Cand = { id: string; source: string; path: string; types: string[]; width: number; height: number };
@@ -17,38 +18,18 @@ const covers = JSON.parse(readFileSync(`${CATALOGUE}/covers.json`, "utf8")) as R
 const cands = JSON.parse(readFileSync(`${RAW}/${slug}/covers/candidates.json`, "utf8")) as Cand[];
 const master = covers[slug];
 
-async function thumb(path: string): Promise<Uint8Array> {
-  const p = Bun.spawn(["ffmpeg", "-nostdin", "-v", "error", "-i", path, "-vf", "scale=24:24:flags=area,format=gray", "-frames:v", "1", "-f", "rawvideo", "-"], {
-    stderr: "ignore", stdout: "pipe",
-  });
-  return new Uint8Array(await new Response(p.stdout).arrayBuffer());
-}
-function diff(a: Uint8Array, b: Uint8Array): number {
-  if (a.length !== b.length || !a.length) return Infinity;
-  const z = (v: Uint8Array) => {
-    const m = v.reduce((x, y) => x + y, 0) / v.length;
-    const sd = Math.sqrt(v.reduce((x, y) => x + (y - m) ** 2, 0) / v.length) || 1;
-    return [...v].map((x) => (x - m) / sd);
-  };
-  const x = z(a);
-  const y = z(b);
-  let s = 0;
-  for (let i = 0; i < x.length; i++) s += Math.abs(x[i]! - y[i]!);
-  return s / x.length;
-}
-
 const shown = cands
   .map((c, i) => ({ c, i }))
   .filter(({ c }) => !c.source.startsWith("Upscaled") && (c.types.includes("Front") || !c.types.length) && c.id !== master?.chosen.id)
   .sort((x, y) => y.c.width * y.c.height - x.c.width * x.c.height)
   .slice(0, master ? 7 : 8);
-const ref = master ? await thumb(`${META}/${master.master}`) : null;
+const ref = master ? await thumb(master.master) : null;
 const tiles: { path: string; label: string }[] = [];
 if (master) tiles.push({ label: `MASTER ${master.chosen.source} ${master.chosen.width}x${master.chosen.height}`, path: `${META}/${master.master}` });
 const legend: string[] = master ? [`tile 0: MASTER = candidate ${cands.findIndex((c) => c.id === master.chosen.id)} (${master.chosen.source} ${master.chosen.width}x${master.chosen.height})`] : [];
 for (const { c, i } of shown) {
-  const d = ref ? diff(ref, await thumb(`${META}/${c.path}`)) : NaN;
-  const art = Number.isFinite(d) ? (d <= 0.35 ? `same art (${d.toFixed(2)})` : `different (${d.toFixed(2)})`) : "";
+  const { score, turns } = ref ? likeness(ref, await thumb(c.path)) : { score: NaN, turns: 0 };
+  const art = !ref ? "" : score >= SAME_ART ? `same art${turns ? ` TURNED ${turns * 90}` : ""} (${score.toFixed(2)})` : `different (${score.toFixed(2)})`;
   tiles.push({ label: `#${i} ${c.source.replace("Cover Art Archive", "CAA")} ${c.width}x${c.height} ${art}`, path: `${META}/${c.path}` });
   legend.push(`tile ${tiles.length - 1}: candidate ${i}  ${c.source} ${c.width}x${c.height} ${c.types.join("+") || "-"}  ${art}  id ${c.id}`);
 }
