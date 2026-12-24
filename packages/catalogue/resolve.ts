@@ -460,7 +460,12 @@ function resolve(slug: string, choice: J) {
   const notes = new Set<string>();
   const texts = fs.map((f) => bareText(tag(f, "LYRICS", "UNSYNCEDLYRICS") ?? "")).filter(Boolean);
   for (const x of texts) if (texts.filter((y) => y === x).length > 1) notes.add(x);
-  const found = (f: Inv) => (lrclib[f.relpath]?.match === "RYM instrumental" ? null : lrclib[f.relpath]?.result);
+  const found = (f: Inv) => {
+    const { match, result: r } = lrclib[f.relpath] ?? {};
+    if (r && match !== "RYM instrumental" && (r.instrumental || r.syncedLyrics || r.plainLyrics)) return r;
+    if (lrclib[f.relpath] && wordlessAlbum(rym?.descriptors)) return { id: 0, instrumental: true };
+    return match === "RYM instrumental" ? null : r;
+  };
   const ownLyrics = (f: Inv) => {
     const text = tag(f, "LYRICS", "UNSYNCEDLYRICS");
     return text && !notes.has(bareText(text)) ? lyric(text) : null;
@@ -473,7 +478,7 @@ function resolve(slug: string, choice: J) {
     const wordless = !fix && /[([][^)\]]*\binstrumental\b[^)\]]*[)\]]/i.test(`${known(t?.title, f) ?? ""} ${tag(f, "TITLE") ?? ""} ${f.relpath.split("/").at(-1)}`);
     const ly = fix?.result ? fix.result : fix ? { id: null, instrumental: fix.set === "instrumental" }
       : wordless ? { id: lrclib[f.relpath]?.result?.id ?? null, instrumental: true }
-      : found(f) ?? (lrclib[f.relpath] && wordlessAlbum(rym?.descriptors) ? { id: 0, instrumental: true } : null);
+      : found(f);
     const ac = (acoustid[f.relpath] ?? []).filter((m: J) => m.score >= 0.8);
     const acHeard = ac.flatMap((m: J) => m.recordings as string[]);
     const acTop = ac.find((m: J) => !rec.id || m.recordings.includes(rec.id)) ?? ac[0];
