@@ -311,7 +311,8 @@ function pairTracks(fs: Inv[], mtracks: [unknown, J, number][], ac: Record<strin
   });
   fs.forEach((f, i) => {
     const hits = mtracks.map(([, t], j) => (!used.has(j) && sameDisc(f, j) && heard(f).includes(t.recording?.id) ? j : -1)).filter((j) => j >= 0);
-    if (hits.length === 1) claim(i, hits[0]!);
+    const inOrder = fs.length === mtracks.length && mtracks[i]![1].length && lenOk(mtracks[i]![1], f);
+    if (hits.length === 1 && (lenOk(mtracks[hits[0]!]![1], f) || !inOrder)) claim(i, hits[0]!);
   });
   fs.forEach((f, i) => {
     const rec = ids(f, "MUSICBRAINZ_TRACKID", "MUSICBRAINZ TRACK ID");
