@@ -1,5 +1,6 @@
 import { basename } from "node:path";
 
+import { matchColour } from "./colour";
 import { COMFY, DATA } from "./paths";
 import type { CoverCandidate } from "./records";
 
@@ -88,8 +89,9 @@ export async function upscale(slug: string, c: CoverCandidate, which: Upscaler):
   const name = `upscaled-${which}-${basename(c.path).replace(/\.[^.]+$/, "")}.png`;
   const rel = `raw/${slug}/covers/${name}`;
   await Bun.write(`${DATA}/${rel}`, bytes);
+  if (u.kind === "esrgan") await matchColour(`${DATA}/${c.path}`, `${DATA}/${rel}`, size);
   return {
-    bytes: bytes.length,
+    bytes: Bun.file(`${DATA}/${rel}`).size,
     height: size[1],
     id: `Upscaled (${which}):${name}`,
     note: `${c.source} ${c.width}x${c.height} upscaled with ${u.label}`,
