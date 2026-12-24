@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-#MISE description="Rescan the host's Music into a new dated inventory there (read-only on the music), then pull it"
+#MISE description="Rescan the host's Music into a new dated inventory there (read-only on the music), then pull it: inventory | inventory \"Music/Artist/Album\" ... adds only those to the current one"
 set -euo pipefail
 : "${JOURNEY_HOST:?set it in mise.local.toml, see mise.example.toml}" "${JOURNEY_LIBRARY:?}" "${JOURNEY_META:?}"
 
@@ -8,6 +8,32 @@ dest="$JOURNEY_META/inventory-$stamp"
 tools="$JOURNEY_META/tools"
 ssh "$JOURNEY_HOST" mkdir -p "'$tools'"
 scp -q "$MISE_PROJECT_ROOT/tools/tagging/inventory.ts" "$JOURNEY_HOST:$tools/inventory.ts"
+
+if [ $# -gt 0 ]; then
+  data="$MISE_PROJECT_ROOT/data"
+  part="import-scan-$stamp"
+  printf '%s\n' "$@" | ssh "$JOURNEY_HOST" "mkdir '$JOURNEY_META/$part' && cat > '$JOURNEY_META/$part/paths'"
+  ssh "$JOURNEY_HOST" bash -s <<SH
+set -euo pipefail
+cd "$JOURNEY_META/$part"
+split -n r/6 paths part-
+pids=
+for list in part-*; do
+  [ -s "\$list" ] || continue
+  mapfile -t albums < "\$list"
+  JOURNEY_LIBRARY="$JOURNEY_LIBRARY" ${JOURNEY_HOST_BUN:-bun} "$tools/inventory.ts" "scan-\$list" "\${albums[@]}" > "\$list.log" &
+  pids="\$pids \$!"
+done
+for pid in \$pids; do wait "\$pid"; done
+SH
+  rsync -a "$JOURNEY_HOST:$JOURNEY_META/$part" "$data/"
+  bun "$MISE_PROJECT_ROOT/packages/catalogue/inventory-merge.ts" "$data/inventory-$stamp" "$data/$part"/scan-part-*
+  ln -sfn "inventory-$stamp" "$data/inventory"
+  rsync -a "$data/inventory-$stamp" "$JOURNEY_HOST:$JOURNEY_META/"
+  echo "data/inventory -> inventory-$stamp"
+  exit
+fi
+
 ssh "$JOURNEY_HOST" bash -s <<SH
 set -euo pipefail
 [ ! -e "$dest" ] || { echo "$dest exists" >&2; exit 1; }

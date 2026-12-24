@@ -7,9 +7,9 @@ if (!ROOT) throw new Error("JOURNEY_LIBRARY is not set: the folder that holds Mu
 const COLLECTIONS = ["Music"];
 const AUDIO = [".flac", ".mp3", ".m4a", ".ogg", ".opus"];
 const KEEP = [".jpg", ".jpeg", ".png", ".gif", ".log", ".cue", ".txt", ".nfo", ".m3u", ".m3u8", ".accurip"];
-const OUT = Bun.argv[2];
+const [OUT, ...ONLY] = Bun.argv.slice(2);
 if (!OUT) {
-  console.error("usage: inventory.ts <out-dir>");
+  console.error("usage: inventory.ts <out-dir> [Music/Artist/Album ...]");
   process.exit(1);
 }
 const BLOBS = `${OUT}/blobs`;
@@ -259,7 +259,8 @@ const albums = new Map<string, number>();
 for (const c of COLLECTIONS) {
   const base = `${ROOT}/${c}`;
   const tree: [string, string[]][] = [];
-  walk(base, tree);
+  if (ONLY.length) for (const p of ONLY.filter((x) => x.startsWith(`${c}/`))) walk(`${ROOT}/${p}`, tree);
+  else walk(base, tree);
   tree.sort((x, y) => byCodePoint(x[0], y[0]));
   for (const [dirpath, files] of tree) {
     const parts = (relative(base, dirpath) || ".").split("/");
