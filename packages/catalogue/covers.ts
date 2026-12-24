@@ -90,6 +90,9 @@ function candidate(source: string, path: string, url: string | null, types: stri
 
 type Credit = { name: string; joinphrase?: string };
 
+const VERSION = /\b(live|remix(?:es|ed)?|instrumentals?|karaoke|tribute|demos?)\b/gi;
+const versions = (s: string | undefined) => new Set([...(s ?? "").matchAll(VERSION)].map((m) => m[1]!.toLowerCase()));
+
 async function stores(slug: string, choice: Choice): Promise<void> {
   const rel = load(slug, `mb_release_${choice.release}`) as { title: string; "artist-credit": Credit[] } | null;
   if (!rel) return;
@@ -98,6 +101,8 @@ async function stores(slug: string, choice: Choice): Promise<void> {
   const same = (a: string | undefined, b: string) => {
     const x = squash(a);
     const y = squash(b);
+    const held = versions(b);
+    if ([...versions(a)].some((v) => !held.has(v))) return false;
     return !!x && (x === y || x.startsWith(y) || y.startsWith(x));
   };
   const q = new URLSearchParams({ entity: "album", limit: "10", term: `${first} ${rel.title}` });
