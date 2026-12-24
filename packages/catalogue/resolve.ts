@@ -470,7 +470,8 @@ function resolve(slug: string, choice: J) {
     const fix = lyricsFix[f.relpath];
     const wordless = !fix && /[([][^)\]]*\binstrumental\b[^)\]]*[)\]]/i.test(`${known(t?.title, f) ?? ""} ${tag(f, "TITLE") ?? ""} ${f.relpath.split("/").at(-1)}`);
     const ly = fix?.result ? fix.result : fix ? { id: null, instrumental: fix.set === "instrumental" }
-      : wordless ? { id: lrclib[f.relpath]?.result?.id ?? null, instrumental: true } : lrclib[f.relpath]?.result;
+      : wordless ? { id: lrclib[f.relpath]?.result?.id ?? null, instrumental: true }
+      : lrclib[f.relpath]?.result ?? (lrclib[f.relpath] && rym?.descriptors?.includes("instrumental") ? { id: 0, instrumental: true } : null);
     const ac = (acoustid[f.relpath] ?? []).filter((m: J) => m.score >= 0.8);
     const acHeard = ac.flatMap((m: J) => m.recordings as string[]);
     const acTop = ac.find((m: J) => !rec.id || m.recordings.includes(rec.id)) ?? ac[0];
