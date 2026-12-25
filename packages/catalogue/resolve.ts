@@ -122,6 +122,19 @@ const first: Pick = (cands, order) => {
 const labelKey = (s: string) => s.toLowerCase().replace(/\b(records|recordings|music|ltd|inc)\b/g, "").replace(/[^a-z0-9]/g, "");
 const catKey = (s: string) => s.toUpperCase().replace(/[^A-Z0-9]/g, "");
 
+const catParts = (s: string) => s.split(/ \/ |[,;]\s+/).map((x) => x.trim()).filter(Boolean);
+
+/** Splits an entry that joins several numbers when one of them is listed again elsewhere, and keeps each number once. */
+function withoutRepeats(numbers: string[]): string[] {
+  const again = (v: string, i: number) =>
+    numbers.some((o, j) => j !== i && catParts(o).some((x) => catParts(v).some((y) => catKey(x) === catKey(y))));
+  const out: string[] = [];
+  for (const v of numbers.flatMap((n, i) => (again(n, i) ? catParts(n) : [n]))) {
+    if (!out.some((x) => catKey(x) === catKey(v))) out.push(v);
+  }
+  return out;
+}
+
 const union: Pick = (cands, order) => {
   const out: string[] = [];
   const from: string[] = [];
@@ -133,7 +146,7 @@ const union: Pick = (cands, order) => {
       if (!from.includes(s)) from.push(s);
     }
   }
-  return out.length ? [out, from.join(" + ")] : [null, null];
+  return out.length ? [withoutRepeats(out), from.join(" + ")] : [null, null];
 };
 
 function field(cands: Cands, order: string[], pick: Pick = first) {
@@ -388,7 +401,7 @@ function resolve(slug: string, choice: J) {
     edition: field({ RED: rt.title, MusicBrainz: rel.disambiguation }, ["RED", "MusicBrainz"]),
     label,
     catalogue_number: field({
-      RED: rt.catno ? uniq((rt.catno as string).split(/;\s*/).filter(Boolean)) : null,
+      RED: rt.catno ? uniq(unescape(rt.catno).split(/;\s*/).filter(Boolean)) : null,
       MusicBrainz: uniq(li.filter((l) => l["catalog-number"] && l["catalog-number"] !== "[none]").map((l) => l["catalog-number"])),
       Discogs: and(dr, () => uniq((dr.labels ?? []).filter((l: J) => l.catno !== "none").map((l: J) => l.catno))),
       files: tagall(fs, "CATALOGNUMBER"),

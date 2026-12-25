@@ -93,10 +93,10 @@ per value.
 Album: `ALBUM`, `ALBUMARTIST`, `ALBUMARTISTSORT`, `RELEASETYPE` (one
 field per type, Picard's form), `RELEASESTATUS`, `ORIGINALDATE` (first
 release), `DATE` (this edition), `LABEL`, `CATALOGNUMBER` (repeated,
-only from sources that agree on the label), `BARCODE`, `RELEASECOUNTRY`,
-`MEDIA`, `SCRIPT`, `LANGUAGE` (ISO 639-3, repeated), `GENRE` (repeated),
-`TOTALDISCS`, the MusicBrainz album, release group and album artist IDs,
-`CATALOGUED_AT` and `CATALOGUE_FINGERPRINT`.
+each number once, only from sources that agree on the label), `BARCODE`,
+`RELEASECOUNTRY`, `MEDIA`, `SCRIPT`, `LANGUAGE` (ISO 639-3, repeated),
+`GENRE` (repeated), `TOTALDISCS`, the MusicBrainz album, release group
+and album artist IDs, `CATALOGUED_AT` and `CATALOGUE_FINGERPRINT`.
 
 Track: `DISCNUMBER`, `TRACKNUMBER`, `TOTALTRACKS`, `TITLE`, `ARTIST`,
 `ARTISTSORT`, `ARTISTS` (repeated), `ISRC`, the MusicBrainz recording,
