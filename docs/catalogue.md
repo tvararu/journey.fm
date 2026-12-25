@@ -47,6 +47,8 @@ Then an album is reviewed like a pull request: accepted, or changes
 requested with a message. Each review stores a fingerprint of the
 proposal, so a record that changes after acceptance shows as such.
 `mise run set` overrides any field by hand and beats every source.
+When two files hold each other's audio, `set <slug> position
+<disc>/<number> --track <file>` says which track a file really is.
 
 ## Sources per field
 

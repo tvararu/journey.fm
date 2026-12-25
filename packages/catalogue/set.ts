@@ -29,7 +29,12 @@ const rec = JSON.parse(readFileSync(p, "utf8")) as {
 };
 const track = which ? oneTrack(rec.tracks, which) : null;
 const fields = track?.fields ?? rec.album;
-const current = fields[name];
+const placing = Boolean(track) && name === "position";
+if (placing && !clear && !(values.length === 1 && /^\d+\/\S+$/.test(values[0]!))) {
+  console.error("position is the MusicBrainz track this file holds, as disc/number");
+  process.exit(1);
+}
+const current = placing ? { value: `${fields["disc"]?.value}/${fields["track"]?.value}` } : fields[name];
 if (!current || !("value" in current)) {
   const names = Object.entries(fields).filter(([, f]) => f && "value" in f).map(([k]) => k);
   console.error(`no ${which ? "track" : "album"} field "${name}"; fields: ${names.join(", ")}`);

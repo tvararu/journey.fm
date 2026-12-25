@@ -286,7 +286,7 @@ function credits(recording: J, releaseRels: J[]): Record<string, string[]> {
   return out;
 }
 
-function pairTracks(fs: Inv[], mtracks: [unknown, J, number][], ac: Record<string, J[] | null> = {}): (number | undefined)[] {
+function pairTracks(fs: Inv[], mtracks: [unknown, J, number][], ac: Record<string, J[] | null> = {}, placed = new Map<string, unknown>()): (number | undefined)[] {
   const out: (number | undefined)[] = fs.map(() => undefined);
   const used = new Set<number>();
   const claim = (i: number, j: number) => {
@@ -306,6 +306,9 @@ function pairTracks(fs: Inv[], mtracks: [unknown, J, number][], ac: Record<strin
   };
   const lenOk = (t: J, f: Inv) => !t.length || Math.abs(t.length / 1000 - f.duration) <= 3;
   const heard = (f: Inv) => (ac[f.relpath] ?? []).filter((m) => m.score >= 0.8).flatMap((m) => m.recordings as string[]);
+  fs.forEach((f, i) => {
+    if (placed.has(f.relpath)) claim(i, mtracks.findIndex(([d, t]) => `${d}/${t.number}` === placed.get(f.relpath)));
+  });
   fs.forEach((f, i) => {
     const rt = ids(f, "MUSICBRAINZ_RELEASETRACKID", "MUSICBRAINZ RELEASE TRACK ID");
     claim(i, mtracks.findIndex(([, t]) => rt.includes(t.id) && lenOk(t, f)));
@@ -456,7 +459,7 @@ function resolve(slug: string, choice: J) {
 
   const mtracks: [unknown, J, number][] = rel.media.flatMap((m: J) => (m.tracks ?? []).map((t: J) => [m.position, t, m["track-count"]]));
   const acoustid: Record<string, J[] | null> = load(slug, "acoustid") ?? {};
-  const pairs = pairTracks(fs, mtracks, acoustid);
+  const pairs = pairTracks(fs, mtracks, acoustid, new Map(byHand.filter((o) => o.track && o.field === "position").map((o) => [o.track!, o.value])));
   const notes = new Set<string>();
   const texts = fs.map((f) => bareText(tag(f, "LYRICS", "UNSYNCEDLYRICS") ?? "")).filter(Boolean);
   for (const x of texts) if (texts.filter((y) => y === x).length > 1) notes.add(x);
