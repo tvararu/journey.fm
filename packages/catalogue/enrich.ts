@@ -2,7 +2,7 @@ import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 
 import { fetchJson, mb, REL_INC } from "./lib/fetch";
-import { CATALOGUE } from "./lib/paths";
+import { CATALOGUE, NO_RELEASE } from "./lib/paths";
 import { py, truthy, updateJson } from "./lib/py";
 import { load, save } from "./lib/raw";
 
@@ -47,10 +47,28 @@ export async function enrich(slug: string, path: string, release: string, how: s
   return [slug, rgid, "discogs", py(dr), py(dm), "urls", urls.length].join(" ");
 }
 
+/** An album MusicBrainz does not have: its fields come from the files, RED and RYM, and only the artist has an ID. */
+async function withoutRelease(slug: string, path: string, how: string, artist: string | undefined): Promise<string> {
+  const a = artist ? await mb<{ id: string; name: string; "sort-name": string }>(`artist/${artist}`, {}) : null;
+  if (artist && !a) throw new Error(`no MusicBrainz artist ${artist}`);
+  updateJson(CHOICES, (all) => {
+    all[slug] = {
+      path, release: NO_RELEASE, release_group: NO_RELEASE, discogs_release: null, discogs_master: null, how,
+      artist_credit: a ? [{ name: a.name, artist: { id: a.id, name: a.name, "sort-name": a["sort-name"] } }] : [],
+    };
+  });
+  return `${slug} no release, artist ${a?.name ?? "from the files"}`;
+}
+
 if (import.meta.main) {
   const args = Bun.argv.slice(2);
-  if (args.length !== 4 || !/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(args[2]!)) {
-    console.error("usage: enrich <slug> <path> <release-id (full MusicBrainz UUID)> <why>");
+  const uuid = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
+  if (args[2] === NO_RELEASE && (args.length === 4 || (args.length === 5 && uuid.test(args[4]!)))) {
+    console.log(await withoutRelease(args[0]!, args[1]!, args[3]!, args[4]));
+    process.exit(0);
+  }
+  if (args.length !== 4 || !uuid.test(args[2]!)) {
+    console.error("usage: enrich <slug> <path> <release-id (full MusicBrainz UUID)> <why> | enrich <slug> <path> none <why> [<artist-id>]");
     process.exit(1);
   }
   const [slug, path, release, how] = args as [string, string, string, string];

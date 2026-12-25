@@ -49,6 +49,9 @@ proposal, so a record that changes after acceptance shows as such.
 `mise run set` overrides any field by hand and beats every source.
 When two files hold each other's audio, `set <slug> position
 <disc>/<number> --track <file>` says which track a file really is.
+An album MusicBrainz does not have takes the edition `none`
+(`enrich <slug> <path> none <why> [<artist-id>]`): its fields come from
+the files, RED and RYM, and it is written without release IDs.
 
 ## Sources per field
 

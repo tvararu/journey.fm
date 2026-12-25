@@ -3,6 +3,8 @@ import { resolve } from "node:path";
 export const ROOT = resolve(process.env["JOURNEY_ROOT"] ?? `${import.meta.dir}/../../..`);
 export const META = resolve(process.env["JOURNEY_DATA"] ?? `${ROOT}/data`);
 export const INV = `${META}/inventory`;
+/** The edition of an album MusicBrainz does not have. */
+export const NO_RELEASE = "none";
 export const CATALOGUE = `${META}/catalogue`;
 export const RAW = `${META}/raw`;
 export const PREVIEWS = `${META}/previews`;

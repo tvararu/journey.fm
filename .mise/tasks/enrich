@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-#MISE description="Fetch release group, covers and Discogs for a chosen edition: enrich <slug> <path> <release-id> <why>"
+#MISE description="Fetch release group, covers and Discogs for a chosen edition: enrich <slug> <path> <release-id> <why> | enrich <slug> <path> none <why> [<artist-id>] when MusicBrainz does not have it"
 set -euo pipefail
 cd "$MISE_PROJECT_ROOT/packages/catalogue"
 exec bun enrich.ts "$@"

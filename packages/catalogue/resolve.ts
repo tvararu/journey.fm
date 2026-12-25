@@ -4,7 +4,7 @@ import { existsSync, readdirSync, readFileSync, renameSync, writeFileSync } from
 import { sings, wordlessAlbum } from "./lib/instrumental";
 import { discOf } from "./lib/inventory";
 import { overrides } from "./lib/overrides";
-import { META, RECORDS } from "./lib/paths";
+import { META, NO_RELEASE, RECORDS } from "./lib/paths";
 import { unescapeHtml } from "./lib/py";
 
 type J = any;
@@ -190,10 +190,9 @@ const sortCredit = (ac: J[] | null | undefined) => (ac ?? []).map((a) => a.artis
 const artists = (ac: J[] | null | undefined) => (ac ?? []).map((a) => a.artist.name as string);
 
 function siteLinks(ids: J, rymArtists: J[], rel: J, rg: J) {
-  const out: [string, string][] = [
-    ["MusicBrainz release", `https://musicbrainz.org/release/${ids.musicbrainz_release}`],
-    ["MusicBrainz release group", `https://musicbrainz.org/release-group/${ids.musicbrainz_release_group}`],
-  ];
+  const out: [string, string][] = [];
+  if (ids.musicbrainz_release) out.push(["MusicBrainz release", `https://musicbrainz.org/release/${ids.musicbrainz_release}`]);
+  if (ids.musicbrainz_release_group) out.push(["MusicBrainz release group", `https://musicbrainz.org/release-group/${ids.musicbrainz_release_group}`]);
   for (const a of ids.musicbrainz_album_artist) out.push(["MusicBrainz artist", `https://musicbrainz.org/artist/${a}`]);
   if (ids.rym) out.push(["RYM", ids.rym]);
   for (const a of rymArtists) out.push(["RYM artist", a.url]);
@@ -338,7 +337,8 @@ function pairTracks(fs: Inv[], mtracks: [unknown, J, number][], ac: Record<strin
 function resolve(slug: string, choice: J) {
   const { path, release: rid } = choice;
   const fs = inventory(path).sort(trackOrder);
-  const rel = load(slug, `mb_release_${rid}`);
+  const listed = rid !== NO_RELEASE;
+  const rel = listed ? load(slug, `mb_release_${rid}`) : { "artist-credit": choice.artist_credit ?? [], media: [] };
   const rg = load(slug, `mb_rg_${choice.release_group}`);
   const rym = load(slug, rymName(slug));
   const report = load(slug, "edition-report") ?? {};
@@ -416,7 +416,7 @@ function resolve(slug: string, choice: J) {
     release_status: field({ MusicBrainz: rel.status?.toLowerCase() ?? null, files: tag(f0, "RELEASESTATUS", "MUSICBRAINZ ALBUM STATUS") }, ["MusicBrainz", "files"]),
     script: field({ MusicBrainz: rel["text-representation"]?.script ?? null, files: tag(f0, "SCRIPT") }, ["MusicBrainz", "files"]),
     asin: field({ MusicBrainz: rel.asin ?? null, files: tag(f0, "ASIN") }, ["MusicBrainz", "files"]),
-    total_discs: field({ MusicBrainz: String(rel.media.length), files: tag(f0, "TOTALDISCS", "DISCTOTAL") }, ["MusicBrainz", "files"]),
+    total_discs: field({ MusicBrainz: listed ? String(rel.media.length) : null, files: tag(f0, "TOTALDISCS", "DISCTOTAL") }, ["MusicBrainz", "files"]),
   };
   const byHand = [...overrides(path).values()];
   for (const o of byHand) {
@@ -441,7 +441,7 @@ function resolve(slug: string, choice: J) {
   album.rym_links = links;
   const wd = (rg?.relations ?? []).find((r: J) => (r.url?.resource ?? "").includes("wikidata"));
   album.ids = {
-    musicbrainz_release: rid, musicbrainz_release_group: choice.release_group,
+    musicbrainz_release: listed ? rid : null, musicbrainz_release_group: listed ? choice.release_group : null,
     musicbrainz_album_artist: rel["artist-credit"].map((a: J) => a.artist.id),
     rym: and(rym, () => rym.url),
     rym_path: and(rym, () => rym.url.replace(/^https:\/\/rateyourmusic.com\/release\/|\/$/g, "")),
@@ -477,6 +477,7 @@ function resolve(slug: string, choice: J) {
   const tracks = fs.map((f, i) => {
     const [disc, t, count] = pairs[i] === undefined ? [null, null, null] : mtracks[pairs[i]]!;
     const rec = t?.recording ?? {};
+    const by: J[] | null = t ? t["artist-credit"] : !listed && credit(rel["artist-credit"]).toLowerCase() === tag(f, "ARTIST")?.toLowerCase() ? rel["artist-credit"] : null;
     const credited = t && cr ? credits(crTracks.get(t.id), cr.relations ?? []) : null;
     const fix = lyricsFix[f.relpath];
     const wordless = !fix && /[([][^)\]]*\binstrumental\b[^)\]]*[)\]]/i.test(`${known(t?.title, f) ?? ""} ${tag(f, "TITLE") ?? ""} ${f.relpath.split("/").at(-1)}`);
@@ -492,10 +493,10 @@ function resolve(slug: string, choice: J) {
         disc: field({ MusicBrainz: and(disc, () => String(disc)), files: tag(f, "DISCNUMBER") }, ["MusicBrainz", "files"]),
         track: field({ MusicBrainz: t?.number ?? null, files: tag(f, "TRACKNUMBER") }, ["MusicBrainz", "files"]),
         title: field({ MusicBrainz: known(t?.title, f), files: tag(f, "TITLE") }, ["MusicBrainz", "files"]),
-        artist: field({ MusicBrainz: t ? credit(t["artist-credit"]) : null, files: tag(f, "ARTIST") }, ["MusicBrainz", "files"]),
+        artist: field({ MusicBrainz: by && credit(by), files: tag(f, "ARTIST") }, ["MusicBrainz", "files"]),
         length: field({ MusicBrainz: t?.length ? round1(t.length / 1000) : null, files: round1(f.duration) }, ["files", "MusicBrainz"]),
-        artist_sort: field({ MusicBrainz: t ? sortCredit(t["artist-credit"]) : null, files: tag(f, "ARTISTSORT", "SORT_ARTIST") }, ["MusicBrainz", "files"]),
-        artists: field({ MusicBrainz: t ? artists(t["artist-credit"]) : null, files: f.tags.filter(([k]) => k.toUpperCase() === "ARTISTS").map(([, v]) => v) }, ["MusicBrainz", "files"]),
+        artist_sort: field({ MusicBrainz: by && sortCredit(by), files: tag(f, "ARTISTSORT", "SORT_ARTIST") }, ["MusicBrainz", "files"]),
+        artists: field({ MusicBrainz: by && artists(by), files: f.tags.filter(([k]) => k.toUpperCase() === "ARTISTS").map(([, v]) => v) }, ["MusicBrainz", "files"]),
         total_tracks: field({ MusicBrainz: count ? String(count) : null, files: tag(f, "TOTALTRACKS", "TRACKTOTAL") }, ["MusicBrainz", "files"]),
         isrc: field({ MusicBrainz: rec.isrcs?.length ? rec.isrcs : null, files: tag(f, "ISRC") }, ["MusicBrainz", "files"]),
         lyrics: field({
@@ -507,7 +508,7 @@ function resolve(slug: string, choice: J) {
       },
       order: pairs[i] ?? 1e6 + i,
       ids: { musicbrainz_track: t?.id ?? null, musicbrainz_recording: rec.id ?? null, lrclib: ly?.id ?? null,
-        acoustid_agrees: f.relpath in acoustid ? (rec.id && acHeard.length ? acHeard.includes(rec.id) : null) : undefined, musicbrainz_artist: t ? t["artist-credit"].map((a: J) => a.artist.id) : [] },
+        acoustid_agrees: f.relpath in acoustid ? (rec.id && acHeard.length ? acHeard.includes(rec.id) : null) : undefined, musicbrainz_artist: (by ?? []).map((a: J) => a.artist.id) },
     };
   });
   for (const o of byHand) {
