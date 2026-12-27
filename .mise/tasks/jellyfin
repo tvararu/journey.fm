@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-#MISE description="Jellyfin: refresh [<slug>...] (replace the metadata of these albums, or of all and then the album artists, from the tags) | check [<slug>...] (what differs from the catalogue) | clear (online leftovers on albums) | options (prefer ARTISTS, hide tags in the web UI) | test (the plugin's tests) | plugin (build the plugin and install it into the host's Jellyfin container)"
+#MISE description="Jellyfin: refresh [<slug>...] (replace the metadata of these albums, or of all and then the album artists, from the tags) | check [<slug>...] (what differs from the catalogue) | clear (online leftovers on albums) | options (prefer ARTISTS, hide tags in the web UI); these run one at a time | test (the plugin's tests) | plugin (build the plugin and install it into the host's Jellyfin container)"
 set -euo pipefail
 root="$MISE_PROJECT_ROOT"
 case "${1:-}" in
@@ -38,6 +38,10 @@ EOF
   ;;
 *)
   cd "$root/packages/catalogue"
-  exec bun jellyfin.ts "$@"
+  command -v flock >/dev/null || exec bun jellyfin.ts "$@"
+  # Jellyfin drops a device's token when it logs in again.
+  lock="$root/data/jellyfin.lock"
+  flock -n "$lock" true || echo "waiting for another Jellyfin run to finish" >&2
+  exec flock "$lock" bun jellyfin.ts "$@"
   ;;
 esac
