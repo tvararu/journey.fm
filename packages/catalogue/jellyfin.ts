@@ -1,4 +1,7 @@
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { hostname } from "node:os";
+
+import { CATALOGUE } from "./lib/paths";
 
 const base = process.env["JELLYFIN_URL"];
 if (!base) throw new Error("JELLYFIN_URL is not set");
@@ -36,6 +39,82 @@ async function refresh(): Promise<void> {
     await call(`/Items/${a.Id}/Refresh?MetadataRefreshMode=Default&ImageRefreshMode=None&ReplaceAllMetadata=false&ReplaceAllImages=false`, { method: "POST" });
   }
   console.log(`queued ${Items.length} album artists`);
+}
+
+type Item = {
+  Id: string; Name: string; Path?: string; AlbumArtist?: string; Genres?: string[]; PremiereDate?: string; CommunityRating?: number; Tags?: string[];
+};
+type Field = { value?: unknown } | null;
+type Rec = { path: string; album: Record<string, Field> & { ratings?: { RYM?: { value: number } } } };
+
+const record = (slug: string): Rec => {
+  const p = `${CATALOGUE}/${slug}.json`;
+  if (!existsSync(p)) throw new Error(`no catalogue record for ${slug}`);
+  return JSON.parse(readFileSync(p, "utf8")) as Rec;
+};
+const everySlug = () => {
+  const editions = JSON.parse(readFileSync(`${CATALOGUE}/editions.json`, "utf8")) as Record<string, unknown>;
+  return readdirSync(CATALOGUE).map((n) => n.replace(/\.json$/, "")).filter((s) => s in editions);
+};
+
+async function albums(): Promise<Item[]> {
+  const lib = await music();
+  const q = "IncludeItemTypes=MusicAlbum&Recursive=true&Fields=Path,Genres,PremiereDate,CommunityRating,Tags";
+  return (await call(`/Users/${login.User.Id}/Items?ParentId=${lib.ItemId}&${q}`)).Items;
+}
+const itemsOf = (rec: Rec, all: Item[]) => all.filter((a) => `${a.Path}/`.includes(`/${rec.path}/`));
+
+/** What Jellyfin shows for an album that differs from its record. */
+function differences(rec: Rec, items: Item[]): string[] {
+  if (!items.length) return ["not in Jellyfin"];
+  const value = (k: string) => rec.album[k]?.value;
+  const list = (v: unknown) => (v == null ? [] : Array.isArray(v) ? v : [v]).map(String);
+  const rating = rec.album.ratings?.RYM?.value;
+  const out: string[] = [];
+  const same = (what: string, shown: unknown, ours: unknown) => {
+    if (JSON.stringify(shown) !== JSON.stringify(ours)) out.push(`${what}: ${JSON.stringify(shown)}, catalogue ${JSON.stringify(ours)}`);
+  };
+  for (const i of items) {
+    if (items.length === 1) same("title", i.Name, value("title"));
+    same("artist", i.AlbumArtist, value("album_artist"));
+    same("genres", [...(i.Genres ?? [])].sort(), list(value("genre")).sort());
+    same("first release", i.PremiereDate?.slice(0, String(value("original_date") ?? "").length), value("original_date") ?? undefined);
+    same("rating", i.CommunityRating, rating === undefined ? undefined : Math.round(rating * 200) / 100);
+  }
+  return [...new Set(out)];
+}
+
+async function check(slugs: string[]): Promise<string[]> {
+  const all = await albums();
+  const wrong: string[] = [];
+  for (const slug of slugs) {
+    const rec = record(slug);
+    const found = differences(rec, itemsOf(rec, all));
+    if (found.length) wrong.push(slug);
+    for (const d of found) console.log(`${slug}  ${d}`);
+  }
+  console.log(`${slugs.length - wrong.length} of ${slugs.length} albums match the catalogue`);
+  return wrong;
+}
+
+async function refreshAlbums(slugs: string[]): Promise<void> {
+  const all = await albums();
+  for (const slug of slugs) {
+    const items = itemsOf(record(slug), all);
+    if (!items.length) console.log(`${slug}  not in Jellyfin`);
+    for (const i of items) {
+      await call(`/Items/${i.Id}/Refresh?Recursive=true&MetadataRefreshMode=FullRefresh&ImageRefreshMode=Default&ReplaceAllMetadata=true&ReplaceAllImages=false`, { method: "POST" });
+    }
+  }
+  let left = slugs;
+  for (let quiet = 0, before = -1; left.length && quiet < 6; ) {
+    await Bun.sleep(5000);
+    const now = await albums();
+    left = left.filter((s) => differences(record(s), itemsOf(record(s), now)).length);
+    quiet = left.length === before ? quiet + 1 : 0;
+    before = left.length;
+  }
+  if ((await check(slugs)).length) process.exitCode = 1;
 }
 
 async function clear(): Promise<void> {
@@ -82,13 +161,12 @@ async function options(): Promise<void> {
   console.log("tags hidden in the web UI");
 }
 
-const cmd = Bun.argv[2];
-if (cmd === "refresh") await refresh();
+const [cmd, ...slugs] = Bun.argv.slice(2);
+if (cmd === "refresh") await (slugs.length ? refreshAlbums(slugs) : refresh());
+else if (cmd === "check") process.exitCode = (await check(slugs.length ? slugs : everySlug())).length ? 1 : 0;
 else if (cmd === "clear") await clear();
 else if (cmd === "options") await options();
 else {
-  console.error("usage: jellyfin refresh | clear | options | test | plugin");
+  console.error("usage: jellyfin refresh [<slug>...] | check [<slug>...] | clear | options | test | plugin");
   process.exit(1);
 }
-
-export {};

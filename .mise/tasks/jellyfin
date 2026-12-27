@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-#MISE description="Jellyfin: refresh (replace all metadata from the tags, then the album artists) | clear (online leftovers on albums) | options (prefer ARTISTS, hide tags in the web UI) | test (the plugin's tests) | plugin (build the plugin and install it into the host's Jellyfin container)"
+#MISE description="Jellyfin: refresh [<slug>...] (replace the metadata of these albums, or of all and then the album artists, from the tags) | check [<slug>...] (what differs from the catalogue) | clear (online leftovers on albums) | options (prefer ARTISTS, hide tags in the web UI) | test (the plugin's tests) | plugin (build the plugin and install it into the host's Jellyfin container)"
 set -euo pipefail
 root="$MISE_PROJECT_ROOT"
 case "${1:-}" in

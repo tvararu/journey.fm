@@ -187,7 +187,10 @@ range support, which the phone uses for downloads.
 `mise run jellyfin options` makes the library prefer `ARTISTS` to
 `ARTIST` and hides the `KEY:Value` tags in the web UI; `refresh` reloads
 the library from the tags; `clear` empties online metadata left on
-albums. Turn the library's online fetchers off for albums and artists,
+albums. Jellyfin rereads changed tracks by itself but keeps an album's
+old title, artist and genres, so after a write run `refresh <slug>...`:
+it reloads those albums and compares them with the catalogue. `check`
+only compares, every album when none is named. Turn the library's online fetchers off for albums and artists,
 so pages show the tags alone.
 
 Jellyfin only stacks disc folders named a prefix (`CD`, `Disc`, `Vol`)
