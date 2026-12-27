@@ -31,7 +31,9 @@ SH
   rsync -a "$JOURNEY_HOST:$JOURNEY_META/$part" "$data/"
   bun "$MISE_PROJECT_ROOT/packages/catalogue/inventory-merge.ts" "$data/inventory-$stamp" "$data/$part"/scan-part-*
   ln -sfn "inventory-$stamp" "$data/inventory"
-  rsync -a --link-dest="$JOURNEY_META/$last" "$data/inventory-$stamp/" "$JOURNEY_HOST:$JOURNEY_META/inventory-$stamp/"
+  ssh "$JOURNEY_HOST" "mkdir -p '$JOURNEY_META/inventory-$stamp/blobs'"
+  rsync -a --link-dest="$JOURNEY_META/$last/blobs" "$data/inventory-$stamp/blobs/" "$JOURNEY_HOST:$JOURNEY_META/inventory-$stamp/blobs/"
+  rsync -a "$data/inventory-$stamp" "$JOURNEY_HOST:$JOURNEY_META/"
   echo "data/inventory -> inventory-$stamp"
   exit
 fi
