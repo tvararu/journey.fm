@@ -190,8 +190,8 @@ gaps. `mise run trim <slug>` plans the cuts and changes nothing:
 
 1. It looks for the same pause after at least three tracks, and refuses
    an album without one. A track's own silence before the pause stays.
-2. A read offset can leave the last few zeros in the next track, so they
-   are cut from there.
+2. The pause can run on into the next track, by a read offset or by as
+   many zeros at every start, so those are cut from there.
 3. If the disc was burned from MP3s, every track also starts with the
    encoder's delay, about 27 ms of near silence. It shows when every
    length is whole MP3 frames cut to a CD sector, and tracks that start
@@ -213,6 +213,12 @@ the new lengths from there, because the inventory keeps the audio as
 scanned. Then run `resolve`, `verdict`, `write` (which recomputes
 ReplayGain) and `jellyfin refresh`. `--verify` compares the library
 with the originals again.
+
+`mise run trim --scan [<slug>...]` only reads. It lists the joins where
+the music is audible on both sides at a similar level with at least half
+a second of exact zeros between. Three or more in one album is a good
+sign that it needs trimming; a single one is usually a song that stops
+dead on purpose.
 
 ## Jellyfin
 

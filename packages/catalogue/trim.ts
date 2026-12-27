@@ -3,7 +3,7 @@ import { parseArgs } from "node:util";
 
 import type { Cut, Plan } from "../../tools/tagging/trim";
 import { CATALOGUE, host, META, TAGGING } from "./lib/paths";
-import { type Trim, TRIMS, trims } from "./lib/trims";
+import { byDisc, type Trim, TRIMS, trims } from "./lib/trims";
 
 const usage = 'usage: trim <slug> [--end <samples>] [--start <samples>] | trim <slug> --apply --why "<why>" | trim <slug> --verify';
 const { positionals, values } = parseArgs({
@@ -22,8 +22,7 @@ function fail(message: string): never {
 if (!slug || positionals.length > 1 || (values.apply && (values.verify || !values.why?.trim())) || ((values.apply || values.verify) && (values.end || values.start))) fail(usage);
 const record = `${CATALOGUE}/${slug}.json`;
 if (!existsSync(record)) fail(`no album ${slug}`);
-const album = JSON.parse(readFileSync(record, "utf8")) as { path: string; tracks: { file: string; fields: { disc?: { value: unknown } } }[] };
-const { path } = album;
+const { discs, path } = byDisc(slug);
 const dir = `${META}/trims/${slug}`;
 const remote = `${host.meta}/trims/${slug}`;
 const base = { album: `${host.library}/${path}`, backup: `${host.meta}/trim-backup/${path.replace(/^Music\//, "")}`, out: remote };
@@ -79,13 +78,8 @@ if (values.apply) {
   console.log(`next: resolve, verdict, write, write --verify, trim --verify, jellyfin refresh ${slug}`);
   process.exit(0);
 }
-const discs = new Map<number, string[]>();
-for (const t of album.tracks) {
-  const disc = Number(t.fields.disc?.value ?? 1) || 1;
-  discs.set(disc, [...(discs.get(disc) ?? []), t.file]);
-}
 const [end, start] = [count(values.end), count(values.start)];
-const plan = onHost<Plan>({ discs: [...discs].sort((a, b) => a[0] - b[0]).map(([, fs]) => fs), mode: "plan", ...(end === undefined ? {} : { end }), ...(start === undefined ? {} : { start }) });
+const plan = onHost<Plan>({ discs, mode: "plan", ...(end === undefined ? {} : { end }), ...(start === undefined ? {} : { start }) });
 mkdirSync(dir, { recursive: true });
 command(["rsync", "-a", "--delete", `${host.ssh}:${remote}/`, `${dir}/`]);
 writeFileSync(planFile, `${JSON.stringify(plan, null, 1)}\n`);

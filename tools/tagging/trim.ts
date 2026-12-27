@@ -11,8 +11,11 @@ export type Cut = {
   loudest?: number;
 };
 export type Plan = { pause: number; silence: number; start: number; evidence: string[]; discs: Cut[][] };
+export type Edge = { file: string; zeros: number; lead: number; before: number; after: number };
+export type Scanned = { slug: string; discs: Edge[][]; skipped?: string };
 type Job = {
-  mode: "plan" | "apply" | "verify";
+  mode: "plan" | "apply" | "verify" | "scan";
+  albums?: { slug: string; path: string; discs: string[][] }[];
   album: string;
   out: string;
   backup: string;
@@ -80,6 +83,12 @@ function findPause(tracks: Track[]): { pause: number; offset: number } | null {
     if (pause && Math.abs(pause - zeros) <= 1500) return { offset: pause - zeros, pause };
   }
   return null;
+}
+
+function sharedLead(discs: Track[][], silence: number): number {
+  const leads = discs.flatMap((d) => d.slice(1).filter((_, i) => d[i]?.zeros === silence)).map((t) => t.lead);
+  const [lead, n] = [...new Set(leads)].map((x) => [x, leads.filter((y) => y === x).length] as const).sort((a, b) => b[1] - a[1])[0] ?? [0, 0];
+  return n >= 3 ? lead : 0;
 }
 
 function jump(t: Track, skip: number): number | null {
@@ -198,7 +207,9 @@ async function plan(job: Job): Promise<Plan> {
   const { offset, pause } = found;
   const silence = pause - offset;
   const evidence = [`${inner.filter((t) => t.zeros >= silence).length} of ${inner.length} tracks before the last end with ${silence} zero samples, ${inner.filter((t) => t.zeros === silence).length} with exactly that`];
-  const start = job.start ?? Math.max(0, offset + findDelay(discs, pause, offset, evidence));
+  const lead = job.end === undefined ? sharedLead(discs, silence) : 0;
+  if (lead) evidence.push(`the same tracks are followed by ${lead} more zero samples at the next start`);
+  const start = job.start ?? Math.max(lead, offset + findDelay(discs, pause, offset, evidence));
   rmSync(job.out, { force: true, recursive: true });
   mkdirSync(job.out, { recursive: true });
   const out: Cut[][] = [];
@@ -269,9 +280,54 @@ async function apply(job: Job): Promise<{ file: string; md5: string }[]> {
 const verify = async (job: Job): Promise<string[]> =>
   (await each(cutsOf(job), (c) => sliced(`${job.backup}/${c.file}`, c, `${job.album}/${c.file}`))).filter((x) => x !== null);
 
+function level(x: Int16Array): number {
+  let sum = 0;
+  for (const v of x) sum += v * v;
+  return sum ? Math.round(20 * Math.log10(Math.sqrt(sum / x.length) / 32768)) : -120;
+}
+
+async function edges(path: string, file: string): Promise<Edge | string> {
+  const lines = (await run(["metaflac", "--show-sample-rate", "--show-bps", "--show-channels", "--show-total-samples", path])).toString().trim().split("\n");
+  const samples = Number(lines[3]);
+  if (lines.slice(0, 3).join("/") !== `${RATE}/16/2`) return lines.slice(0, 3).join("/");
+  const pcm = async (...range: string[]) => {
+    const raw = await run(["flac", "-dcs", "--force-raw-format", "--endian=little", "--sign=signed", ...range, path]);
+    return new Int16Array(raw.buffer, raw.byteOffset, raw.length / 2);
+  };
+  const [tail, head] = await Promise.all([pcm(`--skip=${Math.max(0, samples - 10 * RATE)}`), pcm(`--until=${Math.min(samples, RATE)}`)]);
+  let end = tail.length;
+  while (end > 0 && tail[end - 1] === 0) end--;
+  let start = 0;
+  while (start < head.length && head[start] === 0) start++;
+  const block = 2 * (RATE / 20);
+  return { after: level(head.subarray(start, start + 2 * block)), before: level(tail.subarray(Math.max(0, end - block), end)), file, lead: start >> 1, zeros: (tail.length >> 1) - Math.ceil(end / 2) };
+}
+
+const scan = (job: Job): Promise<Scanned[]> => {
+  let n = 0;
+  return each(job.albums ?? [], async ({ discs, path, slug }) => {
+    if (++n % 100 === 0) console.error(`${n} of ${job.albums?.length} albums`);
+    try {
+      const out: Edge[][] = [];
+      for (const files of discs) {
+        const row: Edge[] = [];
+        for (const f of files) {
+          const e = await edges(`${job.album}/${path}/${f}`, f);
+          if (typeof e === "string") return { discs: [], skipped: e, slug };
+          row.push(e);
+        }
+        out.push(row);
+      }
+      return { discs: out, slug };
+    } catch (e) {
+      return { discs: [], skipped: (e as Error).message.slice(0, 200), slug };
+    }
+  });
+};
+
 const job = (await Bun.stdin.json()) as Job;
 try {
-  console.log(JSON.stringify(await { apply, plan, verify }[job.mode](job)));
+  console.log(JSON.stringify(await { apply, plan, scan, verify }[job.mode](job)));
 } catch (e) {
   console.error((e as Error).message);
   process.exit(1);
