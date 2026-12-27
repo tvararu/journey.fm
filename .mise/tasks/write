@@ -1,5 +1,11 @@
 #!/usr/bin/env bash
-#MISE description="Write accepted albums' catalogue tags, art and ReplayGain to their FLACs on the host: write <slug>... [--plan] [--backup] [--verify]"
+#MISE description="Write accepted albums' catalogue tags, art and ReplayGain to their FLACs on the host: write <slug>... [--plan] [--backup] [--verify]; one write runs at a time"
 set -euo pipefail
 cd "$MISE_PROJECT_ROOT/packages/catalogue"
-exec bun write.ts "$@"
+case " $* " in
+*" --plan "* | *" --verify "*) exec bun write.ts "$@" ;;
+esac
+command -v flock >/dev/null || exec bun write.ts "$@"
+lock="$MISE_PROJECT_ROOT/data/writing.lock"
+flock -n "$lock" true || echo "waiting for another write to finish" >&2
+exec flock "$lock" bun write.ts "$@"
