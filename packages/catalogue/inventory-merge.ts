@@ -11,7 +11,7 @@ if (!(out && parts.length)) {
 mkdirSync(`${out}/blobs`, { recursive: true });
 copyFileSync(`${INV}/inventory.sqlite`, `${out}/inventory.sqlite`);
 if (existsSync(`${INV}/music-red.json`)) copyFileSync(`${INV}/music-red.json`, `${out}/music-red.json`);
-cpSync(`${INV}/blobs`, `${out}/blobs`, { recursive: true });
+cpSync(`${INV}/blobs`, `${out}/blobs`, { preserveTimestamps: true, recursive: true });
 
 const db = new Database(`${out}/inventory.sqlite`);
 const max = (table: string) => db.query<{ n: number }, []>(`select coalesce(max(id), 0) n from ${table}`).get()!.n;
