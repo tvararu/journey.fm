@@ -76,6 +76,11 @@ genres, release type and edition. Nothing in this repository fetches
 either. Without them, genres are only as good as MusicBrainz's and
 Discogs's, which is the weakest part of the result.
 
+A Discogs label, number or barcode counts only when its barcode doesn't
+contradict the edition's. "Not On Label" is no label, a barcode must pass
+its check digit, and a Discogs number that repeats a listed one in
+another spelling, or is its LP twin, is left out.
+
 When sources disagree on edition or label but the audio is the same, the
 files win: their MusicBrainz release, label and catalogue number.
 

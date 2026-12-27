@@ -138,13 +138,29 @@ function withoutRepeats(numbers: string[]): string[] {
   return out;
 }
 
+const barcodeDigits = (v: unknown): string | null => {
+  const digits = String(v ?? "").replace(/[\s>-]/g, "");
+  if (!/^(\d{8}|\d{12,14})$/.test(digits)) return null;
+  const sum = [...digits].reverse().reduce((n, d, k) => n + Number(d) * (k % 2 ? 3 : 1), 0);
+  return sum % 10 === 0 ? digits : null;
+};
+
+/** Whether a Discogs number adds nothing: another spelling of a listed one ("69001" for "EK 69001"), its LP twin, or a barcode. */
+const adds = (v: string, listed: string[]): boolean => {
+  const digits = (s: string) => s.replace(/\D/g, "");
+  const plainKey = (s: string) => catKey(s).replace(/(?<!\d)0+(?=\d)/g, "");
+  const inside = (a: string, b: string) => a.length > 3 && b.length > 3 && (a.includes(b) || b.includes(a));
+  if (digits(v).length >= 12) return false;
+  return !listed.some((x) => inside(plainKey(x), plainKey(v)) || inside(digits(x), digits(v)) || catKey(x) === catKey(v.replace(/-1$/, "-2")));
+};
+
 const union: Pick = (cands, order) => {
   const out: string[] = [];
   const from: string[] = [];
   for (const s of order) {
     for (const v of (cands[s] as string[] | null | undefined) ?? []) {
       if (/^\[?none\]?$/i.test(v.trim())) continue;
-      if (out.some((x) => catKey(x) === catKey(v))) continue;
+      if (out.some((x) => catKey(x) === catKey(v)) || (s === "Discogs" && !adds(v, out))) continue;
       out.push(v);
       if (!from.includes(s)) from.push(s);
     }
@@ -371,11 +387,14 @@ function resolve(slug: string, choice: J) {
   const crTracks = new Map<string, J>((cr?.media ?? []).flatMap((m: J) => (m.tracks ?? []).map((t: J) => [t.id, t.recording])));
 
   const li: J[] = rel["label-info"] ?? [];
+  const discogsBarcodes: string[] = ((dr?.identifiers ?? []) as J[]).filter((i) => i.type === "Barcode").map((i) => barcodeDigits(i.value)).filter((v) => v !== null);
+  const unpadded = (v: string) => v.replace(/^0+/, "");
+  const samePressing = !rel.barcode || !discogsBarcodes.length || discogsBarcodes.some((v) => unpadded(v) === unpadded(rel.barcode));
   const rgTypes: unknown[] = rg ? [rg["primary-type"], ...(rg["secondary-types"] ?? [])] : [];
   const uniq = <T>(xs: T[]) => [...new Set(xs)];
   const labels: Record<string, string[] | null> = {
     RED: splitLabels(rt.label), MusicBrainz: uniq(li.filter((l) => l.label && l.label.name !== "[no label]").map((l) => l.label.name)),
-    Discogs: and(dr, () => uniq((dr.labels ?? []).map((l: J) => l.name))), files: tagall(fs, "LABEL").filter((l) => l !== "[no label]"),
+    Discogs: and(samePressing && dr, () => uniq((dr.labels ?? []).map((l: J) => l.name).filter((l: string) => !/^not on label\b/i.test(l)))), files: tagall(fs, "LABEL").filter((l) => l !== "[no label]"),
   };
   const keys = (src: string) => new Set((labels[src] ?? []).map((l) => labelKey(plain(l) as string)));
   const meets = (x: string, y: string) => [...keys(x)].some((k) => keys(y).has(k));
@@ -410,7 +429,7 @@ function resolve(slug: string, choice: J) {
       files: tagall(fs, "CATALOGNUMBER"),
     }, ["RED", "MusicBrainz", "Discogs"].filter(sameLabel), union),
     barcode: field({
-      MusicBrainz: rel.barcode, Discogs: and(dr, () => (dr.identifiers ?? []).find((i: J) => i.type === "Barcode")?.value ?? null),
+      MusicBrainz: rel.barcode, Discogs: discogsBarcodes[0] ?? null,
       files: tag(f0, "BARCODE"),
     }, ["MusicBrainz", "Discogs", "files"]),
     country: field({ MusicBrainz: rel.country, files: tag(f0, "RELEASECOUNTRY", "MUSICBRAINZ ALBUM RELEASE COUNTRY") }, ["MusicBrainz", "files"]),
