@@ -17,6 +17,8 @@ JOURNEY_META = "/srv/media/music-meta"
 
 # AcoustID lookups in `mise run prepare`.
 ACOUSTID_API_KEY = ""
+# Optional: a personal access token, as Discogs refuses some requests without one.
+DISCOGS_TOKEN = ""
 
 # `mise run jellyfin ...` and the iOS debug build's automatic sign-in.
 JELLYFIN_URL = "https://jellyfin.example"

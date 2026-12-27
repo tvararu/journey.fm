@@ -18,11 +18,17 @@ const quotePlus = (s: string): string =>
 export const urlencode = (q: Record<string, unknown>): string =>
   Object.entries(q).map(([k, v]) => `${quotePlus(k)}=${quotePlus(py(v))}`).join("&");
 
+/** Discogs answers some requests only with a token. No other host gets it. */
+function login(host: string): Record<string, string> {
+  const token = host === "api.discogs.com" && process.env["DISCOGS_TOKEN"]?.trim();
+  return token ? { Authorization: `Discogs token=${token}` } : {};
+}
+
 export async function fetchJson<T>(url: string, gap: number, headers: Record<string, string> = {}, strict = false): Promise<T | null> {
   const host = new URL(url).host;
   for (let attempt = 0; attempt < (strict ? 10 : 4); attempt++) {
     await slot(host, gap * 1000);
-    const r = await fetch(url, { headers: { "User-Agent": UA, ...headers }, signal: AbortSignal.timeout(30_000) }).catch(() => null);
+    const r = await fetch(url, { headers: { "User-Agent": UA, ...login(host), ...headers }, signal: AbortSignal.timeout(30_000) }).catch(() => null);
     if (!r) {
       await Bun.sleep(3000 * (attempt + 1));
       continue;
