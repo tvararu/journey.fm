@@ -1,6 +1,7 @@
 import { Database } from "bun:sqlite";
 
 import { INV } from "./paths";
+import { durationNow } from "./trims";
 
 export type InvFile = { relpath: string; duration: number; tags: Record<string, string> };
 
@@ -9,14 +10,15 @@ export const inventory = (): Database => new Database(`${INV}/inventory.sqlite`,
 export function files(path: string): InvFile[] {
   const db = inventory();
   const rows = db
-    .query<{ id: number; relpath: string; duration: number }, [string]>(
-      "select f.id, f.relpath, f.duration from files f join albums a on a.id = f.album_id where a.path = ? order by f.relpath",
+    .query<{ id: number; relpath: string; duration: number; audio_md5: string | null }, [string]>(
+      "select f.id, f.relpath, f.duration, f.audio_md5 from files f join albums a on a.id = f.album_id where a.path = ? order by f.relpath",
     )
     .all(path);
+  const now = durationNow(path);
   const tagq = db.query<{ k: string; value: string }, [number]>("select upper(key) k, value from tags where file_id = ?");
   return rows.map((r) => ({
     relpath: r.relpath,
-    duration: r.duration,
+    duration: now(r),
     tags: Object.fromEntries(tagq.all(r.id).map((t) => [t.k, t.value])),
   }));
 }

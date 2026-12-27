@@ -24,7 +24,7 @@ folder, a hyphen, and the first 16 of the album folder.
 - `catalogue/covers/`, `previews/`: masters, embeds and thumbnails.
 
 `records/` holds what people and agents decided, append-only: notes,
-reviews, verdicts, overrides and the write log.
+reviews, verdicts, overrides, trims and the write log.
 
 ## Pipeline
 
@@ -181,6 +181,38 @@ copy. `--verify` reads every file back and compares it with the
 catalogue. Each write is logged in `records/writes.jsonl` with the
 album's fingerprint; an album is stale when its current fingerprint
 differs.
+
+## Trimming pauses
+
+Software that burns CDs can add silence after every track, 2 or 4
+seconds of exact zeros, which breaks albums that should play without
+gaps. `mise run trim <slug>` plans the cuts and changes nothing:
+
+1. It looks for the same pause after at least three tracks, and refuses
+   an album without one. A track's own silence before the pause stays.
+2. A read offset can leave the last few zeros in the next track, so they
+   are cut from there.
+3. If the disc was burned from MP3s, every track also starts with the
+   encoder's delay, about 27 ms of near silence. It shows when every
+   length is whole MP3 frames cut to a CD sector, and tracks that start
+   abruptly all do so at the same sample.
+4. Where music runs through a join, it searches the last 10 ms and the
+   next 2 ms for the two points that meet with the least click. A click
+   of 1 is about as sharp as the music around it.
+
+`data/trims/<slug>` gets a picture of each join (the spectrogram before
+and after, and the waveform 20 ms either side) and a preview to listen
+to. When it can't tell, `--end` and `--start` set the samples to cut
+from each end and from each start after a pause.
+
+`--apply --why "<why>"` copies the album to `JOURNEY_META/trim-backup/`
+and makes the cuts. No sample is altered: each new file must be an exact
+slice of the old one, with the same tags and art, before any file is
+replaced. `records/trims.jsonl` keeps the cuts, and the pipeline takes
+the new lengths from there, because the inventory keeps the audio as
+scanned. Then run `resolve`, `verdict`, `write` (which recomputes
+ReplayGain) and `jellyfin refresh`. `--verify` compares the library
+with the originals again.
 
 ## Jellyfin
 

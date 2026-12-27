@@ -6,6 +6,7 @@ import { discOf } from "./lib/inventory";
 import { overrides } from "./lib/overrides";
 import { META, NO_RELEASE, RECORDS } from "./lib/paths";
 import { unescapeHtml } from "./lib/py";
+import { durationNow } from "./lib/trims";
 
 type J = any;
 type Cands = Record<string, unknown>;
@@ -181,7 +182,9 @@ function inventory(path: string): Inv[] {
   const fs = db
     .query("select f.* from files f join albums a on a.id = f.album_id where a.path = ? order by f.relpath")
     .all(path) as Inv[];
+  const now = durationNow(path);
   for (const f of fs) {
+    f.duration = now(f as { audio_md5?: string; duration: number });
     f.tags = (db.query("select key, value from tags where file_id = ? order by idx").all(f["id"]) as J[]).map((r) => [r.key, r.value]);
     f.pictures = db.query("select * from pictures where file_id = ? order by idx").all(f["id"]);
   }

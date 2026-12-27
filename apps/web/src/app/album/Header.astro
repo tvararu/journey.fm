@@ -36,9 +36,10 @@ const mediaPart = medias.length > 1 && new Set(medias).size === 1 ? `${medias.le
 const eyebrow = rec ? [f("release_type") || "album", mediaPart, yearPart].filter(Boolean).join(" · ").toUpperCase() : "FOLDER · NOT CATALOGUED";
 const title = row.title;
 const tsize = title.length <= 24 ? "text-[26px] lg:text-[48px]" : title.length <= 40 ? "text-[26px] lg:text-[40px]" : "text-[26px] lg:text-[32px]";
-const secs = files.reduce((s, x) => s + (x.duration ?? 0), 0);
+const secs = (rec?.tracks ?? files).reduce((s, x) => s + (x.duration ?? 0), 0);
 const bytes = files.reduce((s, x) => s + x.size, 0);
-const kbps = secs ? Math.round((bytes * 8) / secs / 1000) : 0;
+const scanned = files.reduce((s, x) => s + (x.duration ?? 0), 0);
+const kbps = scanned ? Math.round((bytes * 8) / scanned / 1000) : 0;
 const meta1 = rec
   ? [list("label").join(", "), list("catalogue_number").join(", "), f("country"), f("date") && `edition ${f("date")}`, f("barcode") && `barcode ${f("barcode")}`]
       .filter(Boolean)

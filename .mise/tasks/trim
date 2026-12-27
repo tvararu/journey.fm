@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+#MISE description="Cut pauses that a burned CD added between tracks: trim <slug> plans the cuts, with spectrograms and previews (--end, --start: the samples to cut, when it can't tell); trim <slug> --apply --why \"<why>\" makes them, keeping the originals; trim <slug> --verify compares the two"
+set -euo pipefail
+cd "$MISE_PROJECT_ROOT/packages/catalogue"
+case " $* " in
+*" --apply "*) ;;
+*) exec bun trim.ts "$@" ;;
+esac
+command -v flock >/dev/null || exec bun trim.ts "$@"
+exec flock "$MISE_PROJECT_ROOT/data/writing.lock" bun trim.ts "$@"

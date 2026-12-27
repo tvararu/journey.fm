@@ -47,7 +47,8 @@ Notes about the machines this checkout runs on, if there are any, are in
   with `mise set --file mise.local.toml --age-encrypt --prompt NAME`;
   list names only.
 - The FLACs change only through `mise run write`, and only for accepted
-  albums.
+  albums. Their audio changes only through `mise run trim`, and only for
+  albums deity asked to have trimmed.
 - Any deletion needs explicit approval; moves go to archive folders.
 - Never install software without asking.
 - In records and the UI, the human is `deity`, agents are `claude`.
