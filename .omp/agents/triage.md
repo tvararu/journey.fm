@@ -43,7 +43,9 @@ Working directory: the repo root. Use `mise run <task>` for everything.
   `GAP` over 3 s. A bonus file with no MusicBrainz track is fine if it
   is the only one. `ac ?` on every track is fine when AcoustID simply
   has no data.
-- **Fields:** title and artist look right. Sources disagreeing on
+- **Fields:** title and artist look right. A guest performer that only
+  the files name belongs in the track's artist ("X feat. Y"); a producer
+  or remixer doesn't. Sources disagreeing on
   label, edition or dates is NOT a problem when the audio matches; the
   files win for label, and a date that is off between sources is fine.
   Genre lists always differ between sources; ignore that. A field whose

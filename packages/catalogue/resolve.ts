@@ -288,6 +288,18 @@ const ROLES: Record<string, string> = {
 };
 export const CREDIT_ROLES = ["composer", "lyricist", "writer", "arranger", "conductor", "performer", "producer", "engineer", "mixer", "remixer"];
 
+const nameKey = (s: string): string => s.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
+
+/** Guests the files add to a track MusicBrainz credits to one artist, unless they are its producer, writer or remixer, or are named across the album. */
+function guestsInFiles(credited: string, f: Inv, fs: Inv[], title: string, crew: Record<string, string[]> | null): string[] {
+  const inFiles = tag(f, "ARTIST") ?? "";
+  if (!inFiles.toLowerCase().startsWith(credited.toLowerCase())) return [];
+  const rest = /^(?:\s*[,&]\s*|\s+[([]?(?:feat\.?|ft\.?|featuring)\s+)(.+?)[)\]]?$/i.exec(inFiles.slice(credited.length))?.[1];
+  const behind = Object.entries(crew ?? {}).filter(([role]) => role !== "performer").flatMap(([, names]) => names.map(nameKey));
+  const throughout = (name: string) => fs.length > 3 && fs.filter((x) => nameKey(tag(x, "ARTIST") ?? "").includes(nameKey(name))).length > fs.length / 2;
+  return (rest?.split(/\s*,\s*|\s+&\s+/) ?? []).filter((n) => nameKey(n) && !behind.includes(nameKey(n)) && !nameKey(title).includes(nameKey(n)) && !throughout(n));
+}
+
 function credits(recording: J, releaseRels: J[]): Record<string, string[]> {
   const out: Record<string, string[]> = {};
   const played = new Map<string, string[]>();
@@ -514,6 +526,8 @@ function resolve(slug: string, choice: J) {
     const rec = t?.recording ?? {};
     const by: J[] | null = t ? t["artist-credit"] : !listed && credit(rel["artist-credit"]).toLowerCase() === tag(f, "ARTIST")?.toLowerCase() ? rel["artist-credit"] : null;
     const credited = t && cr ? credits(crTracks.get(t.id), cr.relations ?? []) : null;
+    const guests = by?.length === 1 ? guestsInFiles(credit(by), f, fs, `${t?.title ?? ""} ${tag(f, "TITLE") ?? ""}`, credited) : [];
+    const withGuests = (main: string) => (guests.length ? { "MusicBrainz + files": `${main} feat. ${guests.join(" & ")}` } : {});
     const fix = lyricsFix[f.relpath];
     const wordless = !fix && /[([][^)\]]*\binstrumental\b[^)\]]*[)\]]/i.test(`${known(t?.title, f) ?? ""} ${tag(f, "TITLE") ?? ""} ${f.relpath.split("/").at(-1)}`);
     const ly = fix?.result ? fix.result : fix ? { id: null, instrumental: fix.set === "instrumental" }
@@ -528,10 +542,10 @@ function resolve(slug: string, choice: J) {
         disc: field({ MusicBrainz: and(disc, () => String(disc)), files: tag(f, "DISCNUMBER") }, ["MusicBrainz", "files"]),
         track: field({ MusicBrainz: t?.number ?? null, files: tag(f, "TRACKNUMBER") }, ["MusicBrainz", "files"]),
         title: field({ MusicBrainz: known(t?.title, f), files: tag(f, "TITLE") }, ["MusicBrainz", "files"]),
-        artist: field({ MusicBrainz: by && credit(by), files: tag(f, "ARTIST") }, ["MusicBrainz", "files"]),
+        artist: field({ ...withGuests(credit(by)), MusicBrainz: by && credit(by), files: tag(f, "ARTIST") }, ["MusicBrainz + files", "MusicBrainz", "files"]),
         length: field({ MusicBrainz: t?.length ? round1(t.length / 1000) : null, files: round1(f.duration) }, ["files", "MusicBrainz"]),
-        artist_sort: field({ MusicBrainz: by && sortCredit(by), files: tag(f, "ARTISTSORT", "SORT_ARTIST") }, ["MusicBrainz", "files"]),
-        artists: field({ MusicBrainz: by && artists(by), files: f.tags.filter(([k]) => k.toUpperCase() === "ARTISTS").map(([, v]) => v) }, ["MusicBrainz", "files"]),
+        artist_sort: field({ ...withGuests(sortCredit(by)), MusicBrainz: by && sortCredit(by), files: tag(f, "ARTISTSORT", "SORT_ARTIST") }, ["MusicBrainz + files", "MusicBrainz", "files"]),
+        artists: field({ ...(guests.length ? { "MusicBrainz + files": [...artists(by), ...guests] } : {}), MusicBrainz: by && artists(by), files: f.tags.filter(([k]) => k.toUpperCase() === "ARTISTS").map(([, v]) => v) }, ["MusicBrainz + files", "MusicBrainz", "files"]),
         total_tracks: field({ MusicBrainz: count ? String(count) : null, files: tag(f, "TOTALTRACKS", "TRACKTOTAL") }, ["MusicBrainz", "files"]),
         isrc: field({ MusicBrainz: rec.isrcs?.length ? rec.isrcs : null, files: tag(f, "ISRC") }, ["MusicBrainz", "files"]),
         lyrics: field({

@@ -81,6 +81,11 @@ contradict the edition's. "Not On Label" is no label, a barcode must pass
 its check digit, and a Discogs number that repeats a listed one in
 another spelling, or is its LP twin, is left out.
 
+When MusicBrainz credits a track to one artist and the files add a guest
+("X feat. Y", "X, Y"), the guest is kept as "X feat. Y". A name that
+MusicBrainz lists as the track's producer, writer or remixer, or that the
+files put on most of the album, is not a guest.
+
 When sources disagree on edition or label but the audio is the same, the
 files win: their MusicBrainz release, label and catalogue number.
 
