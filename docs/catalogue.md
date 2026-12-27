@@ -190,6 +190,9 @@ gaps. `mise run trim <slug>` plans the cuts and changes nothing:
 
 1. It looks for the same pause after at least three tracks, and refuses
    an album without one. A track's own silence before the pause stays.
+   Pauses that differ by less than a CD sector after every track (at
+   least five) were padded to whole sectors, and go entirely. So do loud
+   lone samples that every track ends with, on the last track too.
 2. The pause can run on into the next track, by a read offset or by as
    many zeros at every start, so those are cut from there.
 3. If the disc was burned from MP3s, every track also starts with the

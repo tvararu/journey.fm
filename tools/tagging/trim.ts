@@ -7,6 +7,8 @@ export type Cut = {
   md5: string;
   from: number;
   to: number;
+  silence?: number;
+  lead?: number;
   click?: { plain: number; cut: number };
   loudest?: number;
 };
@@ -73,11 +75,23 @@ async function read(album: string, file: string): Promise<Track> {
   return { file, lead: start >> 1, md5: await md5(path), pcm, samples, zeros: samples - Math.ceil(end / 2) };
 }
 
-function findPause(tracks: Track[]): { pause: number; offset: number } | null {
+/** Some discs carry the same few loud lone samples at the end of every track. */
+function findMarks(tracks: Track[]): number {
+  const [first, ...rest] = tracks;
+  if (!first || rest.length < 2) return 0;
+  const from = (t: Track, i: number) => at(t.pcm, 2 * (t.samples - t.zeros) - 1 - i);
+  let n = 0;
+  while (n < 4 * RATE && rest.every((t) => from(t, n) === from(first, n))) n++;
+  return n >> 1 >= 64 ? n >> 1 : 0;
+}
+
+function findPause(tracks: Track[]): { pause: number; offset: number; padded?: boolean } | null {
   const counts = new Map<number, number>();
   for (const t of tracks) if (t.zeros > RATE / 2) counts.set(t.zeros, (counts.get(t.zeros) ?? 0) + 1);
   const [zeros, n] = [...counts].sort((a, b) => b[1] - a[1])[0] ?? [0, 0];
-  if (n < 3) return null;
+  const all = tracks.map((t) => t.zeros).sort((a, b) => a - b);
+  const least = at(all, 0);
+  if (n < 3) return all.length >= 5 && least > RATE / 2 && at(all, all.length - 1) - least < SECTOR ? { offset: 0, padded: true, pause: least } : null;
   for (const unit of [2 * RATE, RATE, SECTOR]) {
     const pause = Math.round(zeros / unit) * unit;
     if (pause && Math.abs(pause - zeros) <= 1500) return { offset: pause - zeros, pause };
@@ -202,14 +216,21 @@ async function picture(name: string, out: string, a: Track, cutA: Cut, b: Track,
 async function plan(job: Job): Promise<Plan> {
   const discs = await Promise.all((job.discs ?? []).map((files) => each(files, (f) => read(job.album, f))));
   const inner = discs.flatMap((d) => d.slice(0, -1));
-  const found = job.end === undefined ? findPause(inner) : { offset: 0, pause: job.end };
+  const marks = findMarks(discs.flat());
+  for (const t of discs.flat()) t.zeros += marks;
+  const found = job.end === undefined ? findPause(inner) : { offset: 0, padded: false, pause: job.end };
   if (!found) throw new Error(`no pause of the same length after at least three tracks; nothing to trim\nzero samples at each end: ${inner.map((t) => t.zeros).join(" ")}`);
-  const { offset, pause } = found;
+  const { offset, padded, pause } = found;
   const silence = pause - offset;
-  const evidence = [`${inner.filter((t) => t.zeros >= silence).length} of ${inner.length} tracks before the last end with ${silence} zero samples, ${inner.filter((t) => t.zeros === silence).length} with exactly that`];
-  const lead = job.end === undefined ? sharedLead(discs, silence) : 0;
+  const most = Math.max(...inner.map((t) => t.zeros));
+  const evidence = [padded ? `all ${inner.length} tracks before the last end with ${silence} to ${most} zero samples, less than a CD sector apart: all of them go` : `${inner.filter((t) => t.zeros >= silence).length} of ${inner.length} tracks before the last end with ${silence} zero samples, ${inner.filter((t) => t.zeros === silence).length} with exactly that`];
+  if (marks) evidence.push(`every track ends with the same ${marks} samples, a few of them loud, before its last zeros: cut and counted as silence`);
+  const leads = discs.flatMap((d) => d.slice(1)).map((t) => t.lead);
+  const own = padded && job.start === undefined && Math.max(...leads) - Math.min(...leads) <= 16;
+  if (own) evidence.push(`the next starts all have ${Math.min(...leads)} to ${Math.max(...leads)} zero samples: cut too`);
+  const lead = job.end === undefined && !padded ? sharedLead(discs, silence) : 0;
   if (lead) evidence.push(`the same tracks are followed by ${lead} more zero samples at the next start`);
-  const start = job.start ?? Math.max(lead, offset + findDelay(discs, pause, offset, evidence));
+  const start = job.start ?? (padded ? 0 : Math.max(lead, offset + findDelay(discs, pause, offset, evidence)));
   rmSync(job.out, { force: true, recursive: true });
   mkdirSync(job.out, { recursive: true });
   const out: Cut[][] = [];
@@ -221,11 +242,18 @@ async function plan(job: Job): Promise<Plan> {
         evidence.push(`${a.file}: no such pause after it, left alone`);
         continue;
       }
-      const s = seam(a, a.samples - silence, b, start);
+      ca.silence = padded ? a.zeros : silence;
+      cb.lead = own ? b.lead : start;
+      const s = seam(a, a.samples - ca.silence, b, cb.lead);
       ca.to = s.end;
       cb.from = s.start;
       ca.click = { cut: s.cut, plain: s.plain };
-      cb.loudest = b.pcm.subarray(0, 2 * start).reduce((m, v) => Math.max(m, Math.abs(v)), 0);
+      cb.loudest = b.pcm.subarray(0, 2 * cb.lead).reduce((m, v) => Math.max(m, Math.abs(v)), 0);
+    }
+    const [last, end] = [disc.at(-1), cuts.at(-1)];
+    if (marks && last && end) {
+      end.silence = last.zeros;
+      end.to = last.samples - last.zeros;
     }
     const label = (i: number) => String(i + 1).padStart(2, "0");
     await each(cuts.slice(0, -1).map((_, i) => i).filter((i) => cuts[i]?.click), (i) =>

@@ -42,13 +42,13 @@ function onHost<T>(job: object): T {
 const ms = (samples: number) => `${((1000 * samples) / 44100).toFixed(1)} ms`;
 
 function show(p: Plan): void {
-  console.log(`${path}\npause of ${p.pause} samples (${p.pause / 44100} s): cut ${p.silence} zeros from each end and ${p.start} samples (${ms(p.start)}) from each start after it`);
+  console.log(`${path}\npause of ${p.pause} samples (${Number((p.pause / 44100).toFixed(3))} s): cut ${p.silence} from each end and ${p.start} samples (${ms(p.start)}) from each start after it`);
   for (const e of p.evidence) console.log(`  ${e}`);
   for (const c of p.discs.flat()) {
     const end = c.samples - c.to;
     const parts = [
-      c.from ? `start -${ms(c.from)}, ${ms(c.from - p.start)} of it music; loudest sample before that ${c.loudest}` : "start kept",
-      end ? `end -${(end / 44100).toFixed(4)} s, ${ms(end - p.silence)} of it music` : "end kept",
+      c.from ? `start -${ms(c.from)}, ${ms(c.from - (c.lead ?? p.start))} of it music; loudest sample before that ${c.loudest}` : "start kept",
+      end ? `end -${(end / 44100).toFixed(4)} s, ${ms(end - (c.silence ?? p.silence))} of it music` : "end kept",
       c.click ? `click ${c.click.plain.toFixed(2)} -> ${c.click.cut.toFixed(2)}` : "",
     ];
     console.log(`${c.file}\n    ${parts.filter(Boolean).join("; ")}`);
